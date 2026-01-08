@@ -4,6 +4,9 @@ import { useAuth } from '../context/AuthContext';
 export function Audits() {
   const { user, logout } = useAuth();
 
+  // Only org_admin and audit_manager can create audits
+  const canCreateAudit = user?.role === 'org_admin' || user?.role === 'audit_manager';
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -45,15 +48,17 @@ export function Audits() {
               Manage your compliance audits and assessments.
             </p>
           </div>
-          <Link
-            to="/audits/new"
-            className="inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
-          >
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            New Audit
-          </Link>
+          {canCreateAudit && (
+            <Link
+              to="/audits/new"
+              className="inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              New Audit
+            </Link>
+          )}
         </div>
 
         {/* Empty State */}
@@ -63,14 +68,18 @@ export function Audits() {
           </svg>
           <h3 className="mt-4 text-lg font-medium text-gray-900">No audits yet</h3>
           <p className="mt-2 text-sm text-gray-600">
-            Get started by creating your first compliance audit.
+            {canCreateAudit
+              ? 'Get started by creating your first compliance audit.'
+              : 'No audits have been created yet. Contact your admin or audit manager to create one.'}
           </p>
-          <Link
-            to="/audits/new"
-            className="mt-6 inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
-          >
-            Start New Audit
-          </Link>
+          {canCreateAudit && (
+            <Link
+              to="/audits/new"
+              className="mt-6 inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
+            >
+              Start New Audit
+            </Link>
+          )}
         </div>
       </main>
     </div>

@@ -237,3 +237,73 @@ Percentage: 1.5%
 - Database: PostgreSQL with test data (2 users, 1 organization)
 - Git: Ready for commit
 - Features: 4/275 passing (1.5%)
+
+---
+
+## Session 3 - Password Confirmation & Role-Based Audit Control
+
+### Date: 2025-01-08
+
+### Completed Tasks
+
+#### 1. Feature #12: Sensitive Operations Require Password Confirmation
+- Added password confirmation modal for sensitive operations:
+  - **Delete Organization** - Added DELETE /api/organizations/current endpoint with password verification
+  - **Change Email** - Added POST /api/users/change-email endpoint with password verification
+  - **Generate API Key** - Created /api/api-keys route with full CRUD operations requiring password
+- Fixed AuthContext.tsx to expose `token` state variable (was only stored in localStorage, not exposed)
+- Verified all three operations correctly prompt for password before proceeding
+
+#### 2. Feature #13: Contributor Cannot Create Audits
+- Added authorization middleware to audit routes (POST, PUT, DELETE require org_admin or audit_manager)
+- Updated Audits.tsx to conditionally show "New Audit" button based on user role
+- Updated App.tsx to protect /audits/new route with AUDIT_MANAGER_ROLES
+- Verified:
+  - Audits page hides "New Audit" button for contributors
+  - Direct navigation to /audits/new redirects to /access-denied
+  - POST /api/audits returns 403 for contributors
+
+#### 3. New API Routes/Endpoints Created
+- `DELETE /api/organizations/current` - Delete organization (requires password)
+- `POST /api/users/change-email` - Change email (requires password)
+- `/api/api-keys` - Full API key management:
+  - `GET /api/api-keys` - List API keys
+  - `POST /api/api-keys` - Create new API key (requires password)
+  - `DELETE /api/api-keys/:id` - Revoke API key
+
+### Files Modified
+- `backend/src/routes/organizations.ts` - Added DELETE endpoint with password verification
+- `backend/src/routes/users.ts` - Added change-email endpoint with password verification
+- `backend/src/routes/apiKeys.ts` - New file for API key management
+- `backend/src/routes/audits.ts` - Added role authorization to POST, PUT, DELETE
+- `backend/src/index.ts` - Added apiKeys route
+- `frontend/src/context/AuthContext.tsx` - Added token state exposure
+- `frontend/src/pages/Audits.tsx` - Role-based button visibility
+- `frontend/src/App.tsx` - Added AUDIT_MANAGER_ROLES, protected /audits/new
+
+### Feature Statistics
+```
+Total Features: 275
+Passing: 13
+In Progress: 0
+Percentage: 4.7%
+```
+
+### Passing Features (New This Session)
+- Feature #12: Sensitive operations require password confirmation
+- Feature #13: Contributor cannot create audits
+
+### Bug Fixes
+- Fixed "Invalid token" error during API key generation - AuthContext wasn't exposing the token through context
+
+### Next Steps for Future Sessions
+1. Continue with Feature #14 and beyond
+2. Build out the audit wizard functionality
+3. Implement dashboard with real data
+4. Add more CRUD functionality for policies, vendors
+
+### Session End State
+- Servers: Backend (port 3001) and Frontend (port 5173) running
+- Database: PostgreSQL with test data
+- Git: Ready for commit
+- Features: 13/275 passing (4.7%)

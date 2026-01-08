@@ -18,6 +18,9 @@ import { Organization } from './pages/settings/Organization';
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
 
+// Roles that can create/manage audits
+const AUDIT_MANAGER_ROLES = ['org_admin', 'audit_manager'];
+
 function App() {
   return (
     <AuthProvider>
@@ -65,6 +68,13 @@ function App() {
           <Route path="/audits" element={
             <ProtectedRoute>
               <Audits />
+            </ProtectedRoute>
+          } />
+
+          {/* Audit creation requires audit_manager or org_admin role */}
+          <Route path="/audits/new" element={
+            <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
+              <div className="p-8">Create Audit Page (Coming Soon)</div>
             </ProtectedRoute>
           } />
 

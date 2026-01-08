@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../utils/prisma';
-import { authenticate } from '../middleware/auth';
+import { authenticate, authorize } from '../middleware/auth';
 
 const router = Router();
 
@@ -104,8 +104,8 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/audits - Create a new audit
-router.post('/', async (req: Request, res: Response) => {
+// POST /api/audits - Create a new audit (org_admin or audit_manager only)
+router.post('/', authorize('org_admin', 'audit_manager'), async (req: Request, res: Response) => {
   try {
     const { name, description, packageId, aiSystemIds, frameworkIds } = req.body;
 
@@ -160,8 +160,8 @@ router.post('/', async (req: Request, res: Response) => {
   }
 });
 
-// PUT /api/audits/:id - Update an audit
-router.put('/:id', async (req: Request, res: Response) => {
+// PUT /api/audits/:id - Update an audit (org_admin or audit_manager only)
+router.put('/:id', authorize('org_admin', 'audit_manager'), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { name, description, status } = req.body;
@@ -194,8 +194,8 @@ router.put('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /api/audits/:id - Delete an audit
-router.delete('/:id', async (req: Request, res: Response) => {
+// DELETE /api/audits/:id - Delete an audit (org_admin or audit_manager only)
+router.delete('/:id', authorize('org_admin', 'audit_manager'), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
