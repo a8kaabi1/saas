@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
@@ -19,6 +19,18 @@ interface AiSystem {
       name: string;
     };
   }>;
+}
+
+interface ImportResult {
+  message: string;
+  results: {
+    total: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    errors: { row: number; name: string; error: string }[];
+    duplicates: { row: number; name: string; action: string }[];
+  };
 }
 
 // Roles that can create/edit/delete AI systems (everyone except viewer)
@@ -44,12 +56,20 @@ const deploymentStageLabels: Record<string, string> = {
 export function AiSystems() {
   const { user, token, logout } = useAuth();
   const canModify = canModifyAiSystems(user?.role);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [aiSystems, setAiSystems] = useState<AiSystem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<AiSystem | null>(null);
+
+  // Import modal state
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [duplicateMode, setDuplicateMode] = useState<'skip' | 'update' | 'error'>('skip');
+  const [importResult, setImportResult] = useState<ImportResult | null>(null);
 
   useEffect(() => {
     fetchAiSystems();
@@ -101,6 +121,79 @@ export function AiSystems() {
     }
   };
 
+  const handleImport = async (file: File) => {
+    setImporting(true);
+    setError('');
+    setSuccess('');
+    setImportResult(null);
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const response = await fetch(`http://localhost:3001/api/ai-systems/import?duplicateMode=${duplicateMode}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to import AI systems');
+      }
+
+      setImportResult(data);
+      setSuccess(data.message);
+
+      // Refresh the list
+      await fetchAiSystems();
+    } catch (err: any) {
+      setError(err.message || 'Failed to import AI systems');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      handleImport(file);
+    }
+    // Reset file input
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleExport = async () => {
+    try {
+      const response = await fetch('http://localhost:3001/api/ai-systems/export', {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to export AI systems');
+      }
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'ai-systems-export.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError(err.message || 'Failed to export AI systems');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Delete Confirmation Modal */}
@@ -131,6 +224,161 @@ export function AiSystems() {
           </div>
         </div>
       )}
+
+      {/* Import Modal */}
+      {showImportModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-lg w-full mx-4 shadow-xl">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Import AI Systems</h3>
+
+            {/* Duplicate Handling Options */}
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                When duplicates are found (same name):
+              </label>
+              <div className="space-y-2">
+                <label className="flex items-center">
+                  <input
+                    type="radio"
+                    name="duplicateMode"
+                    value="skip"
+                    checked={duplicateMode === 'skip'}
+                    onChange={() => setDuplicateMode('skip')}
+                    className="h-4 w-4 text-primary border-gray-300 focus:ring-primary"
+                  />
+                  <span className="ml-2 text-sm text-gray-700">
+                    Skip duplicates (keep existing, only add new)
+                  </span>
+                </label>
+                <label className="flex items-center">
+                  <input
+                    type="radio"
+                    name="duplicateMode"
+                    value="update"
+                    checked={duplicateMode === 'update'}
+                    onChange={() => setDuplicateMode('update')}
+                    className="h-4 w-4 text-primary border-gray-300 focus:ring-primary"
+                  />
+                  <span className="ml-2 text-sm text-gray-700">
+                    Update duplicates (overwrite existing with CSV data)
+                  </span>
+                </label>
+                <label className="flex items-center">
+                  <input
+                    type="radio"
+                    name="duplicateMode"
+                    value="error"
+                    checked={duplicateMode === 'error'}
+                    onChange={() => setDuplicateMode('error')}
+                    className="h-4 w-4 text-primary border-gray-300 focus:ring-primary"
+                  />
+                  <span className="ml-2 text-sm text-gray-700">
+                    Abort on duplicates (don't import anything if duplicates found)
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            {/* File Upload Area */}
+            <div className="mb-4">
+              <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-primary transition-colors">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv"
+                  onChange={handleFileSelect}
+                  className="hidden"
+                  id="csv-upload"
+                  disabled={importing}
+                />
+                <label htmlFor="csv-upload" className="cursor-pointer">
+                  <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                  </svg>
+                  <p className="mt-2 text-sm text-gray-600">
+                    {importing ? 'Importing...' : 'Click to upload CSV file'}
+                  </p>
+                  <p className="mt-1 text-xs text-gray-500">
+                    CSV with columns: name, description, systemOwner, businessUnit, etc.
+                  </p>
+                </label>
+              </div>
+            </div>
+
+            {/* Import Results */}
+            {importResult && (
+              <div className="mb-4 p-4 bg-gray-50 rounded-lg">
+                <h4 className="font-medium text-gray-900 mb-2">Import Results</h4>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  <div>Total records: <span className="font-medium">{importResult.results.total}</span></div>
+                  <div className="text-green-600">Created: <span className="font-medium">{importResult.results.created}</span></div>
+                  {importResult.results.updated > 0 && (
+                    <div className="text-blue-600">Updated: <span className="font-medium">{importResult.results.updated}</span></div>
+                  )}
+                  {importResult.results.skipped > 0 && (
+                    <div className="text-yellow-600">Skipped: <span className="font-medium">{importResult.results.skipped}</span></div>
+                  )}
+                  {importResult.results.errors.length > 0 && (
+                    <div className="text-red-600">Errors: <span className="font-medium">{importResult.results.errors.length}</span></div>
+                  )}
+                </div>
+
+                {/* Show duplicates */}
+                {importResult.results.duplicates.length > 0 && (
+                  <div className="mt-3">
+                    <h5 className="text-sm font-medium text-gray-700 mb-1">Duplicates handled:</h5>
+                    <ul className="text-xs text-gray-600 max-h-20 overflow-y-auto">
+                      {importResult.results.duplicates.slice(0, 5).map((dup, idx) => (
+                        <li key={idx}>Row {dup.row}: {dup.name} ({dup.action})</li>
+                      ))}
+                      {importResult.results.duplicates.length > 5 && (
+                        <li className="italic">...and {importResult.results.duplicates.length - 5} more</li>
+                      )}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Show errors */}
+                {importResult.results.errors.length > 0 && (
+                  <div className="mt-3">
+                    <h5 className="text-sm font-medium text-red-700 mb-1">Errors:</h5>
+                    <ul className="text-xs text-red-600 max-h-20 overflow-y-auto">
+                      {importResult.results.errors.slice(0, 5).map((err, idx) => (
+                        <li key={idx}>Row {err.row} ({err.name}): {err.error}</li>
+                      ))}
+                      {importResult.results.errors.length > 5 && (
+                        <li className="italic">...and {importResult.results.errors.length - 5} more</li>
+                      )}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={() => {
+                  setShowImportModal(false);
+                  setImportResult(null);
+                }}
+                disabled={importing}
+                className="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Hidden file input for export template download */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".csv"
+        onChange={handleFileSelect}
+        className="hidden"
+      />
 
       {/* Header */}
       <header className="bg-white shadow-sm border-b border-gray-200">
@@ -172,15 +420,35 @@ export function AiSystems() {
             </p>
           </div>
           {canModify && (
-            <Link
-              to="/ai-systems/new"
-              className="inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
-            >
-              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-              </svg>
-              Add AI System
-            </Link>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={handleExport}
+                className="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+              >
+                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                Export CSV
+              </button>
+              <button
+                onClick={() => setShowImportModal(true)}
+                className="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+              >
+                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                Import CSV
+              </button>
+              <Link
+                to="/ai-systems/new"
+                className="inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
+              >
+                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+                Add AI System
+              </Link>
+            </div>
           )}
         </div>
 
@@ -188,6 +456,15 @@ export function AiSystems() {
           <div className="mb-6 bg-red-50 border border-red-200 rounded-lg p-4 text-red-700">
             {error}
             <button onClick={() => setError('')} className="ml-4 text-red-500 hover:text-red-700">
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {success && (
+          <div className="mb-6 bg-green-50 border border-green-200 rounded-lg p-4 text-green-700">
+            {success}
+            <button onClick={() => setSuccess('')} className="ml-4 text-green-500 hover:text-green-700">
               Dismiss
             </button>
           </div>
