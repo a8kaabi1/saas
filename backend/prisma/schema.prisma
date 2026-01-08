@@ -1,0 +1,954 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// Organization and Users
+// ============================================================
+
+model Organization {
+  id                  String   @id @default(uuid())
+  name                String
+  slug                String   @unique
+  industry            String?
+  country             String?
+  logoUrl             String?  @map("logo_url")
+  settings            Json     @default("{}")
+  publicRegistryOptIn Boolean  @default(true) @map("public_registry_opt_in")
+  pdplConsentGiven    Boolean  @default(false) @map("pdpl_consent_given")
+  pdplConsentDate     DateTime? @map("pdpl_consent_date")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  users           User[]
+  invitations     Invitation[]
+  subscription    Subscription?
+  aiSystems       AiSystem[]
+  audits          Audit[]
+  evidenceFiles   EvidenceFile[]
+  certificates    Certificate[]
+  policies        Policy[]
+  risks           Risk[]
+  vendors         Vendor[]
+  notifications   Notification[]
+  apiKeys         ApiKey[]
+  slackIntegration SlackIntegration?
+  ssoConfiguration SsoConfiguration?
+  auditLogs       AuditLog[]
+
+  @@map("organizations")
+}
+
+enum UserRole {
+  org_admin
+  audit_manager
+  contributor
+  risk_vendor_manager
+  viewer
+}
+
+model User {
+  id                    String    @id @default(uuid())
+  organizationId        String    @map("organization_id")
+  email                 String    @unique
+  passwordHash          String    @map("password_hash")
+  fullName              String    @map("full_name")
+  role                  UserRole  @default(contributor)
+  avatarUrl             String?   @map("avatar_url")
+  emailVerified         Boolean   @default(false) @map("email_verified")
+  emailVerificationToken String?  @map("email_verification_token")
+  passwordResetToken    String?   @map("password_reset_token")
+  passwordResetExpires  DateTime? @map("password_reset_expires")
+  lastLoginAt           DateTime? @map("last_login_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  organization        Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sessions            UserSession[]
+  invitationsSent     Invitation[]    @relation("InvitedBy")
+  createdAudits       Audit[]         @relation("AuditCreatedBy")
+  approvedAudits      Audit[]         @relation("AuditApprovedBy")
+  auditResponses      AuditResponse[]
+  uploadedEvidence    EvidenceFile[]
+  ownedPolicies       Policy[]
+  policyVersions      PolicyVersion[] @relation("PolicyVersionCreatedBy")
+  approvedPolicyVersions PolicyVersion[] @relation("PolicyVersionApprovedBy")
+  policyApprovals     PolicyApproval[]
+  ownedRisks          Risk[]
+  riskActionItems     RiskActionItem[]
+  vendorAssessments   VendorAssessment[]
+  vendorEvidence      VendorEvidence[]
+  apiKeysCreated      ApiKey[]
+
+  @@map("users")
+}
+
+model UserSession {
+  id               String   @id @default(uuid())
+  userId           String   @map("user_id")
+  refreshTokenHash String   @map("refresh_token_hash")
+  expiresAt        DateTime @map("expires_at")
+  ipAddress        String?  @map("ip_address")
+  userAgent        String?  @map("user_agent")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_sessions")
+}
+
+model Invitation {
+  id             String    @id @default(uuid())
+  organizationId String    @map("organization_id")
+  email          String
+  role           UserRole
+  token          String    @unique
+  invitedById    String    @map("invited_by_id")
+  expiresAt      DateTime  @map("expires_at")
+  acceptedAt     DateTime? @map("accepted_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User         @relation("InvitedBy", fields: [invitedById], references: [id])
+
+  @@map("invitations")
+}
+
+// ============================================================
+// Packages and Subscriptions
+// ============================================================
+
+model Package {
+  id                     String  @id @default(uuid())
+  name                   String  // Essential, Standard, Comprehensive, Enterprise
+  slug                   String  @unique
+  priceMonthly           Decimal @map("price_monthly")
+  priceYearly            Decimal @map("price_yearly")
+  stripePriceIdMonthly   String? @map("stripe_price_id_monthly")
+  stripePriceIdYearly    String? @map("stripe_price_id_yearly")
+  maxFrameworks          Int     @map("max_frameworks")
+  maxAiSystemsPerAudit   Int     @map("max_ai_systems_per_audit")
+  maxEvidenceFiles       Int     @map("max_evidence_files")
+  includesRemediation    Boolean @default(false) @map("includes_remediation")
+  includesDedicatedAnalyst Boolean @default(false) @map("includes_dedicated_analyst")
+  features               Json    @default("[]")
+  isActive               Boolean @default(true) @map("is_active")
+  sortOrder              Int     @default(0) @map("sort_order")
+
+  subscriptions Subscription[]
+  audits        Audit[]
+
+  @@map("packages")
+}
+
+enum SubscriptionStatus {
+  trial
+  active
+  past_due
+  canceled
+  expired
+}
+
+model Subscription {
+  id                   String             @id @default(uuid())
+  organizationId       String             @unique @map("organization_id")
+  packageId            String             @map("package_id")
+  stripeCustomerId     String?            @map("stripe_customer_id")
+  stripeSubscriptionId String?            @map("stripe_subscription_id")
+  status               SubscriptionStatus @default(trial)
+  trialEndsAt          DateTime?          @map("trial_ends_at")
+  currentPeriodStart   DateTime           @map("current_period_start")
+  currentPeriodEnd     DateTime           @map("current_period_end")
+  cancelAtPeriodEnd    Boolean            @default(false) @map("cancel_at_period_end")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  package      Package      @relation(fields: [packageId], references: [id])
+
+  @@map("subscriptions")
+}
+
+// ============================================================
+// Frameworks and Controls
+// ============================================================
+
+model Framework {
+  id          String   @id @default(uuid())
+  name        String   // EU AI Act, ISO 42001, etc.
+  slug        String   @unique
+  version     String
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  controls            Control[]
+  aiSystemFrameworks  AiSystemFramework[]
+  auditFrameworks     AuditFramework[]
+  vendorFrameworkLinks VendorFrameworkLink[]
+
+  @@map("frameworks")
+}
+
+model Control {
+  id          String   @id @default(uuid())
+  frameworkId String   @map("framework_id")
+  code        String   // e.g., "4.2", "Article 8"
+  title       String
+  description String?
+  category    String?
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  framework             Framework             @relation(fields: [frameworkId], references: [id], onDelete: Cascade)
+  questions             Question[]
+  evidenceControlLinks  EvidenceControlLink[]
+  policyControlMappings PolicyControlMapping[]
+  riskControlLinks      RiskControlLink[]
+
+  @@map("controls")
+}
+
+enum QuestionType {
+  yes_no
+  multiple_choice
+  free_text
+  numeric
+}
+
+model Question {
+  id              String       @id @default(uuid())
+  controlId       String       @map("control_id")
+  questionText    String       @map("question_text")
+  questionType    QuestionType @map("question_type")
+  options         Json?        // For multiple_choice
+  isRequired      Boolean      @default(true) @map("is_required")
+  weight          Decimal      @default(1.0)
+  helpText        String?      @map("help_text")
+  riskClassFilter String[]     @map("risk_class_filter")
+  sortOrder       Int          @default(0) @map("sort_order")
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  control               Control              @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  auditResponses        AuditResponse[]
+  evidenceQuestionLinks EvidenceQuestionLink[]
+
+  @@map("questions")
+}
+
+// ============================================================
+// AI Systems
+// ============================================================
+
+enum DeploymentStage {
+  research
+  pilot
+  production
+}
+
+enum Environment {
+  cloud
+  on_premise
+  hybrid
+}
+
+enum DataSensitivity {
+  public
+  internal
+  confidential
+  restricted
+}
+
+enum RiskTier {
+  low
+  medium
+  high
+}
+
+enum EuAiActCategory {
+  minimal
+  limited
+  high_risk
+  prohibited
+}
+
+enum LifecycleStatus {
+  active
+  deprecated
+  retired
+}
+
+model AiSystem {
+  id                     String           @id @default(uuid())
+  organizationId         String           @map("organization_id")
+  name                   String
+  description            String?
+  systemOwner            String?          @map("system_owner")
+  businessUnit           String?          @map("business_unit")
+  deploymentStage        DeploymentStage? @map("deployment_stage")
+  environment            Environment?
+  isThirdParty           Boolean          @default(false) @map("is_third_party")
+  vendorName             String?          @map("vendor_name")
+  modelProvider          String?          @map("model_provider")
+  modelVersion           String?          @map("model_version")
+  dataSourcesDescription String?          @map("data_sources_description")
+  dataSensitivity        DataSensitivity? @map("data_sensitivity")
+  riskTier               RiskTier?        @map("risk_tier")
+  euAiActCategory        EuAiActCategory? @map("eu_ai_act_category")
+  impactDomain           String?          @map("impact_domain")
+  lifecycleStatus        LifecycleStatus  @default(active) @map("lifecycle_status")
+  startDate              DateTime?        @map("start_date")
+  lastAuditDate          DateTime?        @map("last_audit_date")
+  lastAuditScore         Decimal?         @map("last_audit_score")
+  createdAt              DateTime         @default(now()) @map("created_at")
+  updatedAt              DateTime         @updatedAt @map("updated_at")
+
+  organization         Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  frameworks           AiSystemFramework[]
+  auditAiSystems       AuditAiSystem[]
+  riskAiSystemLinks    RiskAiSystemLink[]
+  vendorAiSystemLinks  VendorAiSystemLink[]
+
+  @@map("ai_systems")
+}
+
+enum ComplianceStatus {
+  not_assessed
+  in_progress
+  compliant
+  non_compliant
+}
+
+model AiSystemFramework {
+  id               String           @id @default(uuid())
+  aiSystemId       String           @map("ai_system_id")
+  frameworkId      String           @map("framework_id")
+  complianceStatus ComplianceStatus @default(not_assessed) @map("compliance_status")
+  lastAssessedAt   DateTime?        @map("last_assessed_at")
+
+  aiSystem  AiSystem  @relation(fields: [aiSystemId], references: [id], onDelete: Cascade)
+  framework Framework @relation(fields: [frameworkId], references: [id], onDelete: Cascade)
+
+  @@unique([aiSystemId, frameworkId])
+  @@map("ai_system_frameworks")
+}
+
+// ============================================================
+// Audits
+// ============================================================
+
+enum AuditStatus {
+  draft
+  questionnaire_in_progress
+  evidence_pending
+  analysis_in_progress
+  review_pending
+  completed
+  archived
+}
+
+enum CertificationLevel {
+  platinum
+  gold
+  silver
+  bronze
+  none
+}
+
+model Audit {
+  id                 String             @id @default(uuid())
+  organizationId     String             @map("organization_id")
+  packageId          String             @map("package_id")
+  name               String
+  description        String?
+  status             AuditStatus        @default(draft)
+  createdById        String             @map("created_by_id")
+  approvedById       String?            @map("approved_by_id")
+  overallScore       Decimal?           @map("overall_score")
+  certificationLevel CertificationLevel? @map("certification_level")
+  isTrial            Boolean            @default(false) @map("is_trial")
+  submittedAt        DateTime?          @map("submitted_at")
+  completedAt        DateTime?          @map("completed_at")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  package        Package          @relation(fields: [packageId], references: [id])
+  createdBy      User             @relation("AuditCreatedBy", fields: [createdById], references: [id])
+  approvedBy     User?            @relation("AuditApprovedBy", fields: [approvedById], references: [id])
+  aiSystems      AuditAiSystem[]
+  frameworks     AuditFramework[]
+  responses      AuditResponse[]
+  evidenceFiles  EvidenceFile[]
+  analysisJobs   AnalysisJob[]
+  certificates   Certificate[]
+
+  @@map("audits")
+}
+
+model AuditAiSystem {
+  id         String @id @default(uuid())
+  auditId    String @map("audit_id")
+  aiSystemId String @map("ai_system_id")
+
+  audit    Audit    @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  aiSystem AiSystem @relation(fields: [aiSystemId], references: [id], onDelete: Cascade)
+
+  @@unique([auditId, aiSystemId])
+  @@map("audit_ai_systems")
+}
+
+enum AuditFrameworkStatus {
+  pending
+  compliant
+  non_compliant
+  partial
+}
+
+model AuditFramework {
+  id               String               @id @default(uuid())
+  auditId          String               @map("audit_id")
+  frameworkId      String               @map("framework_id")
+  score            Decimal?
+  complianceStatus AuditFrameworkStatus @default(pending) @map("compliance_status")
+
+  audit     Audit     @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  framework Framework @relation(fields: [frameworkId], references: [id], onDelete: Cascade)
+
+  @@unique([auditId, frameworkId])
+  @@map("audit_frameworks")
+}
+
+model AuditResponse {
+  id               String   @id @default(uuid())
+  auditId          String   @map("audit_id")
+  questionId       String   @map("question_id")
+  responseValue    Json     @map("response_value")
+  aiScore          Decimal? @map("ai_score")
+  aiFeedback       String?  @map("ai_feedback")
+  aiRecommendations Json?   @map("ai_recommendations")
+  answeredById     String   @map("answered_by_id")
+  answeredAt       DateTime @map("answered_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  audit      Audit    @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answeredBy User     @relation(fields: [answeredById], references: [id])
+
+  @@unique([auditId, questionId])
+  @@map("audit_responses")
+}
+
+// ============================================================
+// Evidence
+// ============================================================
+
+model EvidenceFile {
+  id               String   @id @default(uuid())
+  organizationId   String   @map("organization_id")
+  auditId          String   @map("audit_id")
+  fileName         String   @map("file_name")
+  fileType         String   @map("file_type")
+  fileSize         Int      @map("file_size")
+  storageKey       String   @map("storage_key")
+  description      String?
+  aiRelevanceScore Decimal? @map("ai_relevance_score")
+  aiAnalysis       String?  @map("ai_analysis")
+  uploadedById     String   @map("uploaded_by_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  audit         Audit                  @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  uploadedBy    User                   @relation(fields: [uploadedById], references: [id])
+  questionLinks EvidenceQuestionLink[]
+  controlLinks  EvidenceControlLink[]
+
+  @@map("evidence_files")
+}
+
+model EvidenceQuestionLink {
+  id         String @id @default(uuid())
+  evidenceId String @map("evidence_id")
+  questionId String @map("question_id")
+
+  evidence EvidenceFile @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  question Question     @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([evidenceId, questionId])
+  @@map("evidence_question_links")
+}
+
+model EvidenceControlLink {
+  id         String @id @default(uuid())
+  evidenceId String @map("evidence_id")
+  controlId  String @map("control_id")
+
+  evidence EvidenceFile @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  control  Control      @relation(fields: [controlId], references: [id], onDelete: Cascade)
+
+  @@unique([evidenceId, controlId])
+  @@map("evidence_control_links")
+}
+
+// ============================================================
+// Analysis Jobs
+// ============================================================
+
+enum AnalysisJobType {
+  response_scoring
+  evidence_analysis
+  overall_scoring
+  report_generation
+}
+
+enum AnalysisJobStatus {
+  queued
+  processing
+  completed
+  failed
+}
+
+model AnalysisJob {
+  id           String            @id @default(uuid())
+  auditId      String            @map("audit_id")
+  jobType      AnalysisJobType   @map("job_type")
+  status       AnalysisJobStatus @default(queued)
+  progress     Int               @default(0)
+  result       Json?
+  errorMessage String?           @map("error_message")
+  attempts     Int               @default(0)
+  startedAt    DateTime?         @map("started_at")
+  completedAt  DateTime?         @map("completed_at")
+  createdAt    DateTime          @default(now()) @map("created_at")
+
+  audit Audit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@map("analysis_jobs")
+}
+
+// ============================================================
+// Certificates
+// ============================================================
+
+enum CertificateStatus {
+  valid
+  expired
+  revoked
+}
+
+model Certificate {
+  id                 String             @id @default(uuid())
+  organizationId     String             @map("organization_id")
+  auditId            String             @map("audit_id")
+  certificateNumber  String             @unique @map("certificate_number")
+  certificationLevel CertificationLevel @map("certification_level")
+  frameworks         Json
+  aiSystems          Json               @map("ai_systems")
+  overallScore       Decimal            @map("overall_score")
+  issueDate          DateTime           @map("issue_date")
+  expiryDate         DateTime           @map("expiry_date")
+  isTrial            Boolean            @default(false) @map("is_trial")
+  digitalSignature   String?            @map("digital_signature")
+  qrCodeData         String?            @map("qr_code_data")
+  status             CertificateStatus  @default(valid)
+  revokedAt          DateTime?          @map("revoked_at")
+  revokedReason      String?            @map("revoked_reason")
+  pdfStorageKey      String?            @map("pdf_storage_key")
+  createdAt          DateTime           @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  audit        Audit        @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@map("certificates")
+}
+
+// ============================================================
+// Policies
+// ============================================================
+
+enum PolicyStatus {
+  draft
+  under_review
+  published
+  archived
+}
+
+model Policy {
+  id               String       @id @default(uuid())
+  organizationId   String       @map("organization_id")
+  title            String
+  summary          String?
+  status           PolicyStatus @default(draft)
+  category         String?
+  ownerId          String       @map("owner_id")
+  effectiveDate    DateTime?    @map("effective_date")
+  reviewDate       DateTime?    @map("review_date")
+  currentVersionId String?      @map("current_version_id")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  owner           User                   @relation(fields: [ownerId], references: [id])
+  versions        PolicyVersion[]
+  controlMappings PolicyControlMapping[]
+
+  @@map("policies")
+}
+
+model PolicyVersion {
+  id            String    @id @default(uuid())
+  policyId      String    @map("policy_id")
+  versionNumber Int       @map("version_number")
+  content       String
+  revisionNotes String?   @map("revision_notes")
+  createdById   String    @map("created_by_id")
+  approvedById  String?   @map("approved_by_id")
+  approvedAt    DateTime? @map("approved_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  policy    Policy           @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  createdBy User             @relation("PolicyVersionCreatedBy", fields: [createdById], references: [id])
+  approvedBy User?           @relation("PolicyVersionApprovedBy", fields: [approvedById], references: [id])
+  approvals  PolicyApproval[]
+
+  @@unique([policyId, versionNumber])
+  @@map("policy_versions")
+}
+
+model PolicyControlMapping {
+  id        String @id @default(uuid())
+  policyId  String @map("policy_id")
+  controlId String @map("control_id")
+
+  policy  Policy  @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  control Control @relation(fields: [controlId], references: [id], onDelete: Cascade)
+
+  @@unique([policyId, controlId])
+  @@map("policy_control_mappings")
+}
+
+enum PolicyApprovalStatus {
+  pending
+  approved
+  rejected
+}
+
+model PolicyApproval {
+  id              String               @id @default(uuid())
+  policyVersionId String               @map("policy_version_id")
+  reviewerId      String               @map("reviewer_id")
+  status          PolicyApprovalStatus @default(pending)
+  comments        String?
+  reviewedAt      DateTime?            @map("reviewed_at")
+  createdAt       DateTime             @default(now()) @map("created_at")
+
+  policyVersion PolicyVersion @relation(fields: [policyVersionId], references: [id], onDelete: Cascade)
+  reviewer      User          @relation(fields: [reviewerId], references: [id])
+
+  @@map("policy_approvals")
+}
+
+// ============================================================
+// Risks
+// ============================================================
+
+enum RiskCategory {
+  data_privacy
+  bias_fairness
+  security
+  legal
+  operational
+  reputational
+}
+
+enum LikelihoodLevel {
+  low
+  medium
+  high
+}
+
+enum ImpactLevel {
+  low
+  medium
+  high
+}
+
+enum RiskStatus {
+  open
+  in_evaluation
+  mitigating
+  closed
+}
+
+model Risk {
+  id             String         @id @default(uuid())
+  organizationId String         @map("organization_id")
+  title          String
+  description    String?
+  category       RiskCategory
+  likelihood     LikelihoodLevel
+  impact         ImpactLevel
+  riskScore      Int            @map("risk_score")
+  status         RiskStatus     @default(open)
+  ownerId        String?        @map("owner_id")
+  mitigationPlan String?        @map("mitigation_plan")
+  dueDate        DateTime?      @map("due_date")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  owner            User?              @relation(fields: [ownerId], references: [id])
+  aiSystemLinks    RiskAiSystemLink[]
+  controlLinks     RiskControlLink[]
+  actionItems      RiskActionItem[]
+
+  @@map("risks")
+}
+
+model RiskAiSystemLink {
+  id         String @id @default(uuid())
+  riskId     String @map("risk_id")
+  aiSystemId String @map("ai_system_id")
+
+  risk     Risk     @relation(fields: [riskId], references: [id], onDelete: Cascade)
+  aiSystem AiSystem @relation(fields: [aiSystemId], references: [id], onDelete: Cascade)
+
+  @@unique([riskId, aiSystemId])
+  @@map("risk_ai_system_links")
+}
+
+model RiskControlLink {
+  id        String @id @default(uuid())
+  riskId    String @map("risk_id")
+  controlId String @map("control_id")
+
+  risk    Risk    @relation(fields: [riskId], references: [id], onDelete: Cascade)
+  control Control @relation(fields: [controlId], references: [id], onDelete: Cascade)
+
+  @@unique([riskId, controlId])
+  @@map("risk_control_links")
+}
+
+enum ActionItemStatus {
+  open
+  in_progress
+  completed
+}
+
+model RiskActionItem {
+  id          String           @id @default(uuid())
+  riskId      String           @map("risk_id")
+  title       String
+  description String?
+  status      ActionItemStatus @default(open)
+  assigneeId  String?          @map("assignee_id")
+  dueDate     DateTime?        @map("due_date")
+  completedAt DateTime?        @map("completed_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  risk     Risk  @relation(fields: [riskId], references: [id], onDelete: Cascade)
+  assignee User? @relation(fields: [assigneeId], references: [id])
+
+  @@map("risk_action_items")
+}
+
+// ============================================================
+// Vendors
+// ============================================================
+
+enum VendorStatus {
+  active
+  under_review
+  expired
+}
+
+model Vendor {
+  id                String       @id @default(uuid())
+  organizationId    String       @map("organization_id")
+  name              String
+  servicesProvided  String?      @map("services_provided")
+  category          String?
+  riskTier          RiskTier?    @map("risk_tier")
+  contractStartDate DateTime?    @map("contract_start_date")
+  contractEndDate   DateTime?    @map("contract_end_date")
+  renewalTerms      String?      @map("renewal_terms")
+  hasDpa            Boolean      @default(false) @map("has_dpa")
+  status            VendorStatus @default(active)
+  notes             String?
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  organization     Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  aiSystemLinks    VendorAiSystemLink[]
+  frameworkLinks   VendorFrameworkLink[]
+  assessments      VendorAssessment[]
+  evidence         VendorEvidence[]
+
+  @@map("vendors")
+}
+
+model VendorAiSystemLink {
+  id         String @id @default(uuid())
+  vendorId   String @map("vendor_id")
+  aiSystemId String @map("ai_system_id")
+
+  vendor   Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  aiSystem AiSystem @relation(fields: [aiSystemId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, aiSystemId])
+  @@map("vendor_ai_system_links")
+}
+
+model VendorFrameworkLink {
+  id          String @id @default(uuid())
+  vendorId    String @map("vendor_id")
+  frameworkId String @map("framework_id")
+
+  vendor    Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  framework Framework @relation(fields: [frameworkId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, frameworkId])
+  @@map("vendor_framework_links")
+}
+
+model VendorAssessment {
+  id             String   @id @default(uuid())
+  vendorId       String   @map("vendor_id")
+  assessmentDate DateTime @map("assessment_date")
+  score          Decimal
+  riskLevel      RiskTier @map("risk_level")
+  findings       String?
+  assessedById   String   @map("assessed_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  vendor     Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  assessedBy User   @relation(fields: [assessedById], references: [id])
+
+  @@map("vendor_assessments")
+}
+
+model VendorEvidence {
+  id           String   @id @default(uuid())
+  vendorId     String   @map("vendor_id")
+  fileName     String   @map("file_name")
+  fileType     String   @map("file_type")
+  storageKey   String   @map("storage_key")
+  description  String?
+  uploadedById String   @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  vendor     Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  uploadedBy User   @relation(fields: [uploadedById], references: [id])
+
+  @@map("vendor_evidence")
+}
+
+// ============================================================
+// Notifications
+// ============================================================
+
+model Notification {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  organizationId String   @map("organization_id")
+  type           String
+  title          String
+  message        String
+  link           String?
+  isRead         Boolean  @default(false) @map("is_read")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+// ============================================================
+// Integrations
+// ============================================================
+
+model ApiKey {
+  id          String    @id @default(uuid())
+  organizationId String  @map("organization_id")
+  name        String
+  keyHash     String    @map("key_hash")
+  keyPrefix   String    @map("key_prefix")
+  permissions Json      @default("[]")
+  lastUsedAt  DateTime? @map("last_used_at")
+  expiresAt   DateTime? @map("expires_at")
+  createdById String    @map("created_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  revokedAt   DateTime? @map("revoked_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation(fields: [createdById], references: [id])
+
+  @@map("api_keys")
+}
+
+model SlackIntegration {
+  id                   String   @id @default(uuid())
+  organizationId       String   @unique @map("organization_id")
+  webhookUrl           String   @map("webhook_url")
+  channelName          String   @map("channel_name")
+  notificationTriggers Json     @default("[]") @map("notification_triggers")
+  isActive             Boolean  @default(true) @map("is_active")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("slack_integrations")
+}
+
+enum SsoProvider {
+  azure_ad
+}
+
+model SsoConfiguration {
+  id             String      @id @default(uuid())
+  organizationId String      @unique @map("organization_id")
+  provider       SsoProvider
+  clientId       String      @map("client_id")
+  tenantId       String      @map("tenant_id")
+  isActive       Boolean     @default(false) @map("is_active")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("sso_configurations")
+}
+
+// ============================================================
+// Audit Logs
+// ============================================================
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  userId         String?  @map("user_id")
+  action         String
+  resourceType   String   @map("resource_type")
+  resourceId     String?  @map("resource_id")
+  details        Json     @default("{}")
+  ipAddress      String?  @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("audit_logs")
+}
