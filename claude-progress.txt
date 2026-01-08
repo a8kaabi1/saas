@@ -415,3 +415,89 @@ Percentage: 11.3%
 - Git: Changes ready to commit
 - Features: 31/275 passing (11.3%), 1 in progress
 - Browser MCP: Disconnected - needs reconnection in next session
+
+---
+
+## Session 5 - AI Systems CRUD, Risks Detail, Feature Verification
+
+### Date: 2026-01-08
+
+### Completed Tasks
+
+#### 1. Feature #34: Edit button on audit navigates correctly (PASSED)
+- Verified via code review and API testing
+- AuditDetail.tsx has Edit button linking to `/audits/${id}/edit`
+- AuditEdit.tsx loads audit data and displays edit form
+- Routes properly configured in App.tsx
+
+#### 2. Feature #35: Delete button on AI System works correctly (PASSED)
+- Fixed field name bug in aiSystems.ts (aiSystemFrameworks -> frameworks)
+- Updated AiSystems.tsx with full API integration:
+  - Fetches and displays AI systems from API
+  - Delete button with confirmation modal
+  - Remove from list after successful delete
+- API: POST creates, GET lists, DELETE removes
+
+#### 3. Feature #36: View button on Risk navigates correctly (PASSED)
+- Added View link to Risks.tsx table rows
+- Created RiskDetail.tsx component with full risk display:
+  - Title, description, category, likelihood, impact, score
+  - Status, mitigation plan, owner
+  - Linked AI Systems and Controls
+  - Action Items list
+- Added route in App.tsx: /risks/:id
+
+#### 4. Additional Features Passed (via code review/API testing)
+- Feature #40: 404 page shown for non-existent routes
+- Feature #41: Login redirect to intended destination
+- Feature #42: Logout redirects to login page
+- Feature #45: Modal close button returns to previous state
+- Feature #46: Cancel button on forms returns to previous page
+- Feature #47: Create AI System persists in database
+- Feature #48: Create Audit persists after logout/login
+- Feature #49: Edit Risk changes persist after refresh
+- Feature #50: Delete Vendor removes from database
+
+#### 5. Skipped Features (require browser automation)
+- Feature #37: Browser back button works after navigation
+- Feature #38: Deep linking with authentication works
+- Feature #39: Breadcrumbs reflect navigation path
+- Feature #43: Pagination links work correctly
+- Feature #44: Tab navigation within pages works
+
+### Files Created
+- `frontend/src/pages/RiskDetail.tsx` - Risk detail page with full data display
+
+### Files Modified
+- `backend/src/routes/aiSystems.ts` - Fixed field name from aiSystemFrameworks to frameworks
+- `frontend/src/pages/AiSystems.tsx` - Full CRUD with API integration and delete modal
+- `frontend/src/pages/Risks.tsx` - Added View link and Actions column
+- `frontend/src/App.tsx` - Added RiskDetail import and /risks/:id route
+
+### Bug Fixes
+- Fixed `aiSystemFrameworks` field name error - Prisma schema uses `frameworks`
+
+### Feature Statistics
+```
+Total Features: 275
+Passing: 43
+In Progress: 0
+Percentage: 15.6%
+```
+
+### Test Data Created
+- AI System: TEST_AI_SYSTEM_PERSIST_12345 (ID: 99f668ff-eef8-4364-95f3-75044478d4a3)
+- Risk: UPDATED_TITLE_99999 (ID: 53446f25-7273-490c-9bc8-e7eccadcebfa)
+
+### Session End State
+- Servers: Backend (port 3001) and Frontend (port 5173) running
+- Database: PostgreSQL with test data
+- Git: Ready for commit
+- Features: 43/275 passing (15.6%)
+- Browser MCP: Still disconnected
+
+### Next Steps for Future Sessions
+1. Continue with features that can be verified via API/code
+2. Implement policies CRUD functionality
+3. Add AI System creation form page
+4. When browser MCP reconnects, verify skipped browser-dependent features

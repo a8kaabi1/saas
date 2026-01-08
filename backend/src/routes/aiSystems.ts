@@ -18,7 +18,7 @@ router.get('/', async (req: Request, res: Response) => {
         organizationId: req.user!.organizationId,
       },
       include: {
-        aiSystemFrameworks: {
+        frameworks: {
           include: {
             framework: {
               select: {
@@ -51,7 +51,7 @@ router.get('/:id', async (req: Request, res: Response) => {
         organizationId: req.user!.organizationId,
       },
       include: {
-        aiSystemFrameworks: {
+        frameworks: {
           include: {
             framework: true,
           },

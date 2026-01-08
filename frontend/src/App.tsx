@@ -21,6 +21,7 @@ import { AuditLogs } from './pages/settings/AuditLogs';
 import { AuditNew } from './pages/AuditNew';
 import { AuditDetail } from './pages/AuditDetail';
 import { AuditEdit } from './pages/AuditEdit';
+import { RiskDetail } from './pages/RiskDetail';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -120,6 +121,13 @@ function App() {
           <Route path="/risks" element={
             <ProtectedRoute>
               <Risks />
+            </ProtectedRoute>
+          } />
+
+          {/* Risk detail view */}
+          <Route path="/risks/:id" element={
+            <ProtectedRoute>
+              <RiskDetail />
             </ProtectedRoute>
           } />
 
