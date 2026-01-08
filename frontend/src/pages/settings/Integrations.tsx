@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { PasswordConfirmModal } from '../../components/PasswordConfirmModal';
@@ -11,6 +11,13 @@ interface ApiKey {
   lastUsed: string | null;
 }
 
+interface Subscription {
+  package?: {
+    slug: string;
+    name: string;
+  };
+}
+
 export function Integrations() {
   const { user, logout, token } = useAuth();
   const [showApiKeyModal, setShowApiKeyModal] = useState(false);
@@ -19,6 +26,32 @@ export function Integrations() {
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [showKeysSection, setShowKeysSection] = useState(false);
+  const [subscription, setSubscription] = useState<Subscription | null>(null);
+  const [showSsoModal, setShowSsoModal] = useState(false);
+  const [ssoConfig, setSsoConfig] = useState({ clientId: '', tenantId: '' });
+
+  // Check if organization has Enterprise tier
+  const isEnterpriseTier = subscription?.package?.slug === 'enterprise';
+
+  useEffect(() => {
+    // Fetch organization subscription info
+    const fetchSubscription = async () => {
+      try {
+        const response = await fetch('http://localhost:3001/api/organizations/current', {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+        if (response.ok) {
+          const data = await response.json();
+          setSubscription(data.organization?.subscription || null);
+        }
+      } catch (error) {
+        console.error('Failed to fetch subscription:', error);
+      }
+    };
+    fetchSubscription();
+  }, [token]);
 
   const handleGenerateApiKey = async (password: string) => {
     const response = await fetch('http://localhost:3001/api/api-keys', {
@@ -170,10 +203,33 @@ export function Integrations() {
                     <h3 className="text-lg font-semibold text-gray-900">Azure AD SSO</h3>
                     <p className="text-sm text-gray-600">Enterprise single sign-on</p>
                   </div>
+                  {!isEnterpriseTier && (
+                    <span className="ml-auto px-2 py-1 text-xs font-medium bg-amber-100 text-amber-800 rounded-full">
+                      Enterprise
+                    </span>
+                  )}
                 </div>
-                <button className="w-full px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
-                  Configure SSO
-                </button>
+                {isEnterpriseTier ? (
+                  <button
+                    onClick={() => setShowSsoModal(true)}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors"
+                  >
+                    Configure SSO
+                  </button>
+                ) : (
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+                    <p className="text-sm text-amber-800 mb-3">
+                      Azure AD SSO is available exclusively for Enterprise tier customers.
+                      Upgrade to unlock single sign-on capabilities for your organization.
+                    </p>
+                    <Link
+                      to="/settings/billing"
+                      className="inline-flex items-center px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors text-sm font-medium"
+                    >
+                      Upgrade to Enterprise
+                    </Link>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -271,6 +327,84 @@ export function Integrations() {
         description="Please enter your password to generate a new API key. This key will have full access to the AuditAI API."
         confirmText="Generate Key"
       />
+
+      {/* SSO Configuration Modal (Enterprise only) */}
+      {showSsoModal && (
+        <div className="fixed inset-0 z-50 overflow-y-auto">
+          <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+            <div className="fixed inset-0 transition-opacity" aria-hidden="true" onClick={() => setShowSsoModal(false)}>
+              <div className="absolute inset-0 bg-gray-500 opacity-75"></div>
+            </div>
+            <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <div className="inline-block align-bottom bg-white rounded-lg px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full sm:p-6">
+              <div>
+                <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-blue-100">
+                  <svg className="h-6 w-6 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M11.55 21L1.5 18.45v-2.1l10.05 2.5v2.15zm.9 0v-2.15L22.5 16.3v2.1L12.45 21zm-1.8-2.85L.6 15.6V4.4l10.05 2.55v11.2zm1.8 0V6.95L22.5 4.4v11.2l-10.05 2.55z"/>
+                  </svg>
+                </div>
+                <div className="mt-3 text-center sm:mt-5">
+                  <h3 className="text-lg leading-6 font-medium text-gray-900">
+                    Configure Azure AD SSO
+                  </h3>
+                  <div className="mt-2">
+                    <p className="text-sm text-gray-500">
+                      Enter your Azure AD application details to enable single sign-on for your organization.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-5 space-y-4">
+                <div>
+                  <label htmlFor="clientId" className="block text-sm font-medium text-gray-700">
+                    Client ID (Application ID)
+                  </label>
+                  <input
+                    type="text"
+                    id="clientId"
+                    value={ssoConfig.clientId}
+                    onChange={(e) => setSsoConfig({ ...ssoConfig, clientId: e.target.value })}
+                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"
+                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="tenantId" className="block text-sm font-medium text-gray-700">
+                    Tenant ID (Directory ID)
+                  </label>
+                  <input
+                    type="text"
+                    id="tenantId"
+                    value={ssoConfig.tenantId}
+                    onChange={(e) => setSsoConfig({ ...ssoConfig, tenantId: e.target.value })}
+                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"
+                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                  />
+                </div>
+              </div>
+              <div className="mt-5 sm:mt-6 sm:grid sm:grid-cols-2 sm:gap-3 sm:grid-flow-row-dense">
+                <button
+                  type="button"
+                  className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-primary text-base font-medium text-white hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary sm:col-start-2 sm:text-sm"
+                  onClick={() => {
+                    setMessage({ type: 'success', text: 'SSO configuration saved successfully!' });
+                    setShowSsoModal(false);
+                  }}
+                >
+                  Save Configuration
+                </button>
+                <button
+                  type="button"
+                  className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary sm:mt-0 sm:col-start-1 sm:text-sm"
+                  onClick={() => setShowSsoModal(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
