@@ -299,14 +299,29 @@ router.put('/password', async (req: Request, res: Response) => {
       data: { passwordHash },
     });
 
-    // Invalidate all sessions (except current)
-    await prisma.userSession.deleteMany({
-      where: {
-        userId: req.user!.id,
-      },
-    });
+    // Invalidate all OTHER sessions (keep current session)
+    // Get current session's refresh token hash to exclude it
+    const refreshToken = req.cookies?.refreshToken;
+    if (refreshToken) {
+      const currentRefreshTokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
+      await prisma.userSession.deleteMany({
+        where: {
+          userId: req.user!.id,
+          NOT: {
+            refreshTokenHash: currentRefreshTokenHash,
+          },
+        },
+      });
+    } else {
+      // If no refresh token cookie (shouldn't happen), delete all sessions
+      await prisma.userSession.deleteMany({
+        where: {
+          userId: req.user!.id,
+        },
+      });
+    }
 
-    res.json({ message: 'Password updated successfully. Please login again.' });
+    res.json({ message: 'Password updated successfully. Other devices have been logged out.' });
   } catch (error) {
     console.error('Change password error:', error);
     res.status(500).json({ message: 'Failed to change password' });
