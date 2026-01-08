@@ -175,8 +175,39 @@ model Subscription {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   package      Package      @relation(fields: [packageId], references: [id])
+  invoices     Invoice[]
 
   @@map("subscriptions")
+}
+
+enum InvoiceStatus {
+  draft
+  open
+  paid
+  void
+  uncollectible
+}
+
+model Invoice {
+  id                String        @id @default(uuid())
+  subscriptionId    String        @map("subscription_id")
+  stripeInvoiceId   String?       @unique @map("stripe_invoice_id")
+  invoiceNumber     String        @map("invoice_number")
+  status            InvoiceStatus @default(draft)
+  amount            Decimal       // Total amount in cents
+  currency          String        @default("usd")
+  description       String?
+  periodStart       DateTime      @map("period_start")
+  periodEnd         DateTime      @map("period_end")
+  pdfUrl            String?       @map("pdf_url")
+  hostedInvoiceUrl  String?       @map("hosted_invoice_url")
+  paidAt            DateTime?     @map("paid_at")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@map("invoices")
 }
 
 // ============================================================

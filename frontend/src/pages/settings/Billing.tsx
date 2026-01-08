@@ -22,13 +22,31 @@ interface Subscription {
   package: Package;
 }
 
+interface Invoice {
+  id: string;
+  invoiceNumber: string;
+  status: string;
+  amount: number;
+  currency: string;
+  description: string | null;
+  periodStart: string;
+  periodEnd: string;
+  pdfUrl: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  packageName: string;
+}
+
 export function Billing() {
   const { user, logout, token } = useAuth();
   const [searchParams] = useSearchParams();
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [packages, setPackages] = useState<Package[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingInvoices, setLoadingInvoices] = useState(true);
   const [checkingOut, setCheckingOut] = useState<string | null>(null);
+  const [downloadingInvoice, setDownloadingInvoice] = useState<string | null>(null);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -76,6 +94,30 @@ export function Billing() {
     }
   }, [token]);
 
+  // Fetch invoice history
+  useEffect(() => {
+    const fetchInvoices = async () => {
+      try {
+        const response = await fetch('http://localhost:3001/api/subscriptions/invoices', {
+          headers: { 'Authorization': `Bearer ${token}` },
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          setInvoices(data.invoices);
+        }
+      } catch (error) {
+        console.error('Failed to fetch invoices:', error);
+      } finally {
+        setLoadingInvoices(false);
+      }
+    };
+
+    if (token) {
+      fetchInvoices();
+    }
+  }, [token]);
+
   const handleUpgrade = async (packageId: string) => {
     setCheckingOut(packageId);
     setMessage(null);
@@ -109,12 +151,59 @@ export function Billing() {
     }
   };
 
+  const handleDownloadInvoice = async (invoiceId: string) => {
+    setDownloadingInvoice(invoiceId);
+    try {
+      const response = await fetch(`http://localhost:3001/api/subscriptions/invoices/${invoiceId}/download`, {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `invoice-${invoiceId}.html`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+      } else {
+        setMessage({ type: 'error', text: 'Failed to download invoice' });
+      }
+    } catch (error) {
+      console.error('Download invoice error:', error);
+      setMessage({ type: 'error', text: 'Failed to download invoice' });
+    } finally {
+      setDownloadingInvoice(null);
+    }
+  };
+
   const getPrice = (pkg: Package) => {
     return billingCycle === 'yearly' ? pkg.priceYearly : pkg.priceMonthly;
   };
 
   const isCurrentPackage = (pkg: Package) => {
     return subscription?.package?.id === pkg.id;
+  };
+
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  };
+
+  const getStatusBadge = (status: string) => {
+    const statusClasses: Record<string, string> = {
+      paid: 'bg-green-100 text-green-800',
+      open: 'bg-yellow-100 text-yellow-800',
+      draft: 'bg-gray-100 text-gray-800',
+      void: 'bg-red-100 text-red-800',
+      uncollectible: 'bg-red-100 text-red-800',
+    };
+    return statusClasses[status] || 'bg-gray-100 text-gray-800';
   };
 
   return (
@@ -365,12 +454,93 @@ export function Billing() {
             </div>
 
             {/* Payment Method */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Payment Method</h3>
               <p className="text-sm text-gray-600">No payment method on file.</p>
               <button className="mt-4 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
                 Add Payment Method
               </button>
+            </div>
+
+            {/* Invoice History */}
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Invoice History</h3>
+
+              {loadingInvoices ? (
+                <div className="animate-pulse space-y-3">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="flex justify-between items-center p-3 border rounded-lg">
+                      <div className="h-4 bg-gray-200 rounded w-1/4"></div>
+                      <div className="h-4 bg-gray-200 rounded w-1/6"></div>
+                    </div>
+                  ))}
+                </div>
+              ) : invoices.length === 0 ? (
+                <div className="text-center py-8">
+                  <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                  <p className="mt-2 text-sm text-gray-600">No invoices yet</p>
+                  <p className="text-xs text-gray-500">Invoices will appear here once you upgrade to a paid plan.</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead>
+                      <tr>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Invoice</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Plan</th>
+                        <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {invoices.map((invoice) => (
+                        <tr key={invoice.id} className="hover:bg-gray-50">
+                          <td className="px-4 py-3 text-sm font-medium text-gray-900">
+                            {invoice.invoiceNumber}
+                          </td>
+                          <td className="px-4 py-3 text-sm text-gray-600">
+                            {formatDate(invoice.createdAt)}
+                          </td>
+                          <td className="px-4 py-3 text-sm text-gray-900">
+                            ${(invoice.amount / 100).toFixed(2)} {invoice.currency.toUpperCase()}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${getStatusBadge(invoice.status)}`}>
+                              {invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1)}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-sm text-gray-600">
+                            {invoice.packageName}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              onClick={() => handleDownloadInvoice(invoice.id)}
+                              disabled={downloadingInvoice === invoice.id}
+                              className="text-primary hover:text-primary-hover text-sm font-medium disabled:opacity-50"
+                            >
+                              {downloadingInvoice === invoice.id ? (
+                                <span className="flex items-center">
+                                  <svg className="animate-spin -ml-1 mr-1 h-4 w-4" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                                  </svg>
+                                  Downloading...
+                                </span>
+                              ) : (
+                                'Download'
+                              )}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </div>
         </div>

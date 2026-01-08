@@ -13,10 +13,21 @@ interface Subscription {
   };
 }
 
+interface DashboardStats {
+  activeAudits: number;
+  completedAudits: number;
+  totalAudits: number;
+  aiSystems: number;
+  openRisks: number;
+  complianceScore: number;
+}
+
 export function Dashboard() {
   const { user, logout, token } = useAuth();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
+  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [loadingStats, setLoadingStats] = useState(true);
   const [, setLoadingSubscription] = useState(true);
 
   useEffect(() => {
@@ -40,6 +51,31 @@ export function Dashboard() {
 
     if (token) {
       fetchSubscription();
+    }
+  }, [token]);
+
+  // Fetch dashboard stats
+  useEffect(() => {
+    const fetchStats = async () => {
+      try {
+        const response = await fetch('http://localhost:3001/api/dashboard/stats', {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+        if (response.ok) {
+          const data = await response.json();
+          setStats(data.stats);
+        }
+      } catch (error) {
+        console.error('Failed to fetch dashboard stats:', error);
+      } finally {
+        setLoadingStats(false);
+      }
+    };
+
+    if (token) {
+      fetchStats();
     }
   }, [token]);
 
@@ -208,7 +244,8 @@ export function Dashboard() {
         </div>
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
+          {/* Active Audits */}
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
             <div className="flex items-center">
               <div className="p-2 bg-blue-100 rounded-lg">
@@ -218,11 +255,16 @@ export function Dashboard() {
               </div>
               <div className="ml-4">
                 <p className="text-sm font-medium text-gray-600">Active Audits</p>
-                <p className="text-2xl font-bold text-gray-900">0</p>
+                {loadingStats ? (
+                  <div className="h-8 w-10 bg-gray-200 rounded animate-pulse"></div>
+                ) : (
+                  <p className="text-2xl font-bold text-gray-900">{stats?.activeAudits ?? 0}</p>
+                )}
               </div>
             </div>
           </div>
 
+          {/* Completed Audits */}
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
             <div className="flex items-center">
               <div className="p-2 bg-green-100 rounded-lg">
@@ -232,11 +274,37 @@ export function Dashboard() {
               </div>
               <div className="ml-4">
                 <p className="text-sm font-medium text-gray-600">Completed</p>
-                <p className="text-2xl font-bold text-gray-900">0</p>
+                {loadingStats ? (
+                  <div className="h-8 w-10 bg-gray-200 rounded animate-pulse"></div>
+                ) : (
+                  <p className="text-2xl font-bold text-gray-900">{stats?.completedAudits ?? 0}</p>
+                )}
               </div>
             </div>
           </div>
 
+          {/* Compliance Score */}
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+            <div className="flex items-center">
+              <div className="p-2 bg-teal-100 rounded-lg">
+                <svg className="w-6 h-6 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                </svg>
+              </div>
+              <div className="ml-4">
+                <p className="text-sm font-medium text-gray-600">Compliance Score</p>
+                {loadingStats ? (
+                  <div className="h-8 w-14 bg-gray-200 rounded animate-pulse"></div>
+                ) : stats?.complianceScore ? (
+                  <p className="text-2xl font-bold text-gray-900">{stats.complianceScore}%</p>
+                ) : (
+                  <p className="text-2xl font-bold text-gray-400">N/A</p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* AI Systems */}
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
             <div className="flex items-center">
               <div className="p-2 bg-purple-100 rounded-lg">
@@ -246,11 +314,16 @@ export function Dashboard() {
               </div>
               <div className="ml-4">
                 <p className="text-sm font-medium text-gray-600">AI Systems</p>
-                <p className="text-2xl font-bold text-gray-900">0</p>
+                {loadingStats ? (
+                  <div className="h-8 w-10 bg-gray-200 rounded animate-pulse"></div>
+                ) : (
+                  <p className="text-2xl font-bold text-gray-900">{stats?.aiSystems ?? 0}</p>
+                )}
               </div>
             </div>
           </div>
 
+          {/* Open Risks */}
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
             <div className="flex items-center">
               <div className="p-2 bg-amber-100 rounded-lg">
@@ -260,7 +333,11 @@ export function Dashboard() {
               </div>
               <div className="ml-4">
                 <p className="text-sm font-medium text-gray-600">Open Risks</p>
-                <p className="text-2xl font-bold text-gray-900">0</p>
+                {loadingStats ? (
+                  <div className="h-8 w-10 bg-gray-200 rounded animate-pulse"></div>
+                ) : (
+                  <p className="text-2xl font-bold text-gray-900">{stats?.openRisks ?? 0}</p>
+                )}
               </div>
             </div>
           </div>

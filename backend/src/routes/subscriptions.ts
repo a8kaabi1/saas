@@ -190,4 +190,189 @@ router.get('/packages', authenticate, async (req: any, res) => {
   }
 });
 
+// Get invoice history for the organization
+router.get('/invoices', authenticate, async (req: any, res) => {
+  try {
+    // Get the subscription for this organization
+    const subscription = await prisma.subscription.findUnique({
+      where: { organizationId: req.user.organizationId },
+    });
+
+    if (!subscription) {
+      return res.json({ invoices: [] });
+    }
+
+    const invoices = await prisma.invoice.findMany({
+      where: { subscriptionId: subscription.id },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        subscription: {
+          include: {
+            package: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    res.json({
+      invoices: invoices.map((inv) => ({
+        id: inv.id,
+        invoiceNumber: inv.invoiceNumber,
+        status: inv.status,
+        amount: inv.amount,
+        currency: inv.currency,
+        description: inv.description,
+        periodStart: inv.periodStart,
+        periodEnd: inv.periodEnd,
+        pdfUrl: inv.pdfUrl,
+        hostedInvoiceUrl: inv.hostedInvoiceUrl,
+        paidAt: inv.paidAt,
+        createdAt: inv.createdAt,
+        packageName: inv.subscription.package.name,
+      })),
+    });
+  } catch (error) {
+    console.error('Get invoices error:', error);
+    res.status(500).json({ error: 'Failed to get invoices' });
+  }
+});
+
+// Download invoice PDF (generates a simple PDF for non-Stripe invoices)
+router.get('/invoices/:id/download', authenticate, async (req: any, res) => {
+  try {
+    const { id } = req.params;
+
+    // Get the subscription for this organization
+    const subscription = await prisma.subscription.findUnique({
+      where: { organizationId: req.user.organizationId },
+    });
+
+    if (!subscription) {
+      return res.status(404).json({ message: 'No subscription found' });
+    }
+
+    const invoice = await prisma.invoice.findFirst({
+      where: {
+        id,
+        subscriptionId: subscription.id,
+      },
+      include: {
+        subscription: {
+          include: {
+            package: true,
+            organization: true,
+          },
+        },
+      },
+    });
+
+    if (!invoice) {
+      return res.status(404).json({ message: 'Invoice not found' });
+    }
+
+    // If Stripe URL exists, redirect to it
+    if (invoice.pdfUrl) {
+      return res.redirect(invoice.pdfUrl);
+    }
+
+    // Generate a simple HTML invoice that can be printed as PDF
+    const organization = invoice.subscription.organization;
+    const pkg = invoice.subscription.package;
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Invoice ${invoice.invoiceNumber}</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 40px; max-width: 800px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; margin-bottom: 40px; }
+    .logo { font-size: 24px; font-weight: bold; color: #2563eb; }
+    .invoice-title { font-size: 32px; color: #333; }
+    .invoice-meta { text-align: right; color: #666; }
+    .addresses { display: flex; justify-content: space-between; margin-bottom: 40px; }
+    .address { width: 45%; }
+    .address h3 { margin-bottom: 8px; color: #333; }
+    .address p { margin: 4px 0; color: #666; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 40px; }
+    th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+    th { background: #f8f9fa; font-weight: 600; }
+    .total-row { font-weight: bold; font-size: 18px; }
+    .status { display: inline-block; padding: 4px 12px; border-radius: 4px; font-size: 12px; text-transform: uppercase; }
+    .status.paid { background: #d1fae5; color: #065f46; }
+    .status.open { background: #fef3c7; color: #92400e; }
+    .footer { text-align: center; color: #999; font-size: 12px; margin-top: 40px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="logo">AuditAI</div>
+      <div class="invoice-title">INVOICE</div>
+    </div>
+    <div class="invoice-meta">
+      <p><strong>Invoice Number:</strong> ${invoice.invoiceNumber}</p>
+      <p><strong>Date:</strong> ${new Date(invoice.createdAt).toLocaleDateString()}</p>
+      <p><strong>Status:</strong> <span class="status ${invoice.status}">${invoice.status.toUpperCase()}</span></p>
+    </div>
+  </div>
+
+  <div class="addresses">
+    <div class="address">
+      <h3>From:</h3>
+      <p><strong>AuditAI Inc.</strong></p>
+      <p>AI Compliance Solutions</p>
+      <p>contact@auditai.com</p>
+    </div>
+    <div class="address">
+      <h3>Bill To:</h3>
+      <p><strong>${organization.name}</strong></p>
+      <p>${organization.country || ''}</p>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Description</th>
+        <th>Period</th>
+        <th>Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>${pkg.name} Plan - ${invoice.description || 'Monthly Subscription'}</td>
+        <td>${new Date(invoice.periodStart).toLocaleDateString()} - ${new Date(invoice.periodEnd).toLocaleDateString()}</td>
+        <td>$${(Number(invoice.amount) / 100).toFixed(2)} ${invoice.currency.toUpperCase()}</td>
+      </tr>
+      <tr class="total-row">
+        <td colspan="2">Total</td>
+        <td>$${(Number(invoice.amount) / 100).toFixed(2)} ${invoice.currency.toUpperCase()}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  ${invoice.paidAt ? `<p><strong>Paid on:</strong> ${new Date(invoice.paidAt).toLocaleDateString()}</p>` : ''}
+
+  <div class="footer">
+    <p>Thank you for your business!</p>
+    <p>Generated by AuditAI - AI-Powered Compliance Audit Platform</p>
+  </div>
+</body>
+</html>
+    `;
+
+    res.setHeader('Content-Type', 'text/html');
+    res.setHeader('Content-Disposition', `attachment; filename="invoice-${invoice.invoiceNumber}.html"`);
+    res.send(html);
+  } catch (error) {
+    console.error('Download invoice error:', error);
+    res.status(500).json({ error: 'Failed to download invoice' });
+  }
+});
+
 export default router;

@@ -113,6 +113,41 @@ router.post('/', authorize('org_admin', 'audit_manager'), requireActiveSubscript
       return res.status(400).json({ message: 'Name and package are required' });
     }
 
+    // Get the package to check limits
+    const packageInfo = await prisma.package.findUnique({
+      where: { id: packageId },
+    });
+
+    if (!packageInfo) {
+      return res.status(400).json({ message: 'Invalid package selected' });
+    }
+
+    // Check framework limits (999 or -1 means unlimited)
+    const frameworkCount = frameworkIds?.length || 0;
+    if (packageInfo.maxFrameworks !== 999 && packageInfo.maxFrameworks !== -1 && frameworkCount > packageInfo.maxFrameworks) {
+      return res.status(403).json({
+        message: `Your ${packageInfo.name} plan allows a maximum of ${packageInfo.maxFrameworks} framework${packageInfo.maxFrameworks !== 1 ? 's' : ''} per audit. Please upgrade to add more frameworks.`,
+        code: 'PACKAGE_LIMIT_EXCEEDED',
+        limitType: 'frameworks',
+        currentLimit: packageInfo.maxFrameworks,
+        requested: frameworkCount,
+        requiresUpgrade: true,
+      });
+    }
+
+    // Check AI systems limits (999 or -1 means unlimited)
+    const aiSystemCount = aiSystemIds?.length || 0;
+    if (packageInfo.maxAiSystemsPerAudit !== 999 && packageInfo.maxAiSystemsPerAudit !== -1 && aiSystemCount > packageInfo.maxAiSystemsPerAudit) {
+      return res.status(403).json({
+        message: `Your ${packageInfo.name} plan allows a maximum of ${packageInfo.maxAiSystemsPerAudit} AI system${packageInfo.maxAiSystemsPerAudit !== 1 ? 's' : ''} per audit. Please upgrade to add more AI systems.`,
+        code: 'PACKAGE_LIMIT_EXCEEDED',
+        limitType: 'aiSystems',
+        currentLimit: packageInfo.maxAiSystemsPerAudit,
+        requested: aiSystemCount,
+        requiresUpgrade: true,
+      });
+    }
+
     // Get the subscription to check if it's in trial
     const subscription = await prisma.subscription.findFirst({
       where: {
