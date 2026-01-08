@@ -22,12 +22,69 @@ interface DashboardStats {
   complianceScore: number;
 }
 
+interface RiskOverview {
+  total: number;
+  bySeverity: {
+    critical: number;
+    high: number;
+    medium: number;
+    low: number;
+  };
+  overdue: number;
+  criticalRisksList: Array<{
+    id: string;
+    title: string;
+    riskScore: number;
+    status: string;
+  }>;
+}
+
+interface ComplianceMatrix {
+  aiSystems: Array<{ id: string; name: string; riskTier: string | null }>;
+  frameworks: Array<{ id: string; name: string; slug: string }>;
+  matrix: Record<string, Record<string, { status: string; lastAssessedAt: string | null }>>;
+  summary: {
+    totalSystems: number;
+    totalFrameworks: number;
+    totalCells: number;
+    statusCounts: {
+      compliant: number;
+      non_compliant: number;
+      in_progress: number;
+      not_assessed: number;
+    };
+  };
+}
+
+interface ActionItem {
+  id: string;
+  title: string;
+  description: string | null;
+  status: string;
+  dueDate: string | null;
+  isOverdue: boolean;
+  assignee: { id: string; name: string } | null;
+  risk: { id: string; title: string };
+}
+
+interface ActionItemsData {
+  total: number;
+  overdue: number;
+  items: ActionItem[];
+}
+
 export function Dashboard() {
   const { user, logout, token } = useAuth();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [riskOverview, setRiskOverview] = useState<RiskOverview | null>(null);
+  const [complianceMatrix, setComplianceMatrix] = useState<ComplianceMatrix | null>(null);
+  const [actionItems, setActionItems] = useState<ActionItemsData | null>(null);
   const [loadingStats, setLoadingStats] = useState(true);
+  const [loadingRiskOverview, setLoadingRiskOverview] = useState(true);
+  const [loadingMatrix, setLoadingMatrix] = useState(true);
+  const [loadingActionItems, setLoadingActionItems] = useState(true);
   const [, setLoadingSubscription] = useState(true);
 
   useEffect(() => {
@@ -78,6 +135,126 @@ export function Dashboard() {
       fetchStats();
     }
   }, [token]);
+
+  // Fetch risk overview
+  useEffect(() => {
+    const fetchRiskOverview = async () => {
+      try {
+        const response = await fetch('http://localhost:3001/api/dashboard/risk-overview', {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+        if (response.ok) {
+          const data = await response.json();
+          setRiskOverview(data.riskOverview);
+        }
+      } catch (error) {
+        console.error('Failed to fetch risk overview:', error);
+      } finally {
+        setLoadingRiskOverview(false);
+      }
+    };
+
+    if (token) {
+      fetchRiskOverview();
+    }
+  }, [token]);
+
+  // Fetch compliance matrix
+  useEffect(() => {
+    const fetchComplianceMatrix = async () => {
+      try {
+        const response = await fetch('http://localhost:3001/api/dashboard/compliance-matrix', {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+        if (response.ok) {
+          const data = await response.json();
+          setComplianceMatrix(data.complianceMatrix);
+        }
+      } catch (error) {
+        console.error('Failed to fetch compliance matrix:', error);
+      } finally {
+        setLoadingMatrix(false);
+      }
+    };
+
+    if (token) {
+      fetchComplianceMatrix();
+    }
+  }, [token]);
+
+  // Fetch action items
+  useEffect(() => {
+    const fetchActionItems = async () => {
+      try {
+        const response = await fetch('http://localhost:3001/api/dashboard/action-items', {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+        if (response.ok) {
+          const data = await response.json();
+          setActionItems(data.actionItems);
+        }
+      } catch (error) {
+        console.error('Failed to fetch action items:', error);
+      } finally {
+        setLoadingActionItems(false);
+      }
+    };
+
+    if (token) {
+      fetchActionItems();
+    }
+  }, [token]);
+
+  // Helper function to format date
+  const formatDueDate = (dateStr: string | null) => {
+    if (!dateStr) return 'No due date';
+    const date = new Date(dateStr);
+    const today = new Date();
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    if (date.toDateString() === today.toDateString()) {
+      return 'Today';
+    } else if (date.toDateString() === tomorrow.toDateString()) {
+      return 'Tomorrow';
+    }
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+
+  // Helper function to get cell color based on compliance status
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'compliant':
+        return 'bg-green-500';
+      case 'non_compliant':
+        return 'bg-red-500';
+      case 'in_progress':
+        return 'bg-yellow-500';
+      case 'not_assessed':
+      default:
+        return 'bg-gray-300';
+    }
+  };
+
+  const getStatusLabel = (status: string) => {
+    switch (status) {
+      case 'compliant':
+        return 'Compliant';
+      case 'non_compliant':
+        return 'Non-Compliant';
+      case 'in_progress':
+        return 'In Progress';
+      case 'not_assessed':
+      default:
+        return 'Not Assessed';
+    }
+  };
 
   // Check if user is admin
   const isAdmin = user?.role === 'org_admin';
@@ -341,6 +518,310 @@ export function Dashboard() {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Risk Overview Widget */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold text-gray-900">Risk Overview</h3>
+            <Link to="/risks" className="text-sm text-primary hover:text-primary/80 font-medium">
+              View All Risks →
+            </Link>
+          </div>
+
+          {loadingRiskOverview ? (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="h-20 bg-gray-100 rounded animate-pulse"></div>
+              ))}
+            </div>
+          ) : (
+            <>
+              {/* Severity Breakdown */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                {/* Critical */}
+                <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-red-800">Critical</span>
+                    <span className="text-2xl font-bold text-red-600">
+                      {riskOverview?.bySeverity.critical ?? 0}
+                    </span>
+                  </div>
+                  {(riskOverview?.bySeverity.critical ?? 0) > 0 && (
+                    <p className="text-xs text-red-600 mt-1">Requires immediate attention</p>
+                  )}
+                </div>
+
+                {/* High */}
+                <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-orange-800">High</span>
+                    <span className="text-2xl font-bold text-orange-600">
+                      {riskOverview?.bySeverity.high ?? 0}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Medium */}
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-yellow-800">Medium</span>
+                    <span className="text-2xl font-bold text-yellow-600">
+                      {riskOverview?.bySeverity.medium ?? 0}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Low */}
+                <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-green-800">Low</span>
+                    <span className="text-2xl font-bold text-green-600">
+                      {riskOverview?.bySeverity.low ?? 0}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Critical Risks Highlight */}
+              {(riskOverview?.criticalRisksList?.length ?? 0) > 0 && (
+                <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                  <div className="flex items-center mb-3">
+                    <svg className="w-5 h-5 text-red-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                    <h4 className="text-sm font-semibold text-red-800">Critical Risks Requiring Attention</h4>
+                  </div>
+                  <ul className="space-y-2">
+                    {riskOverview?.criticalRisksList?.map((risk) => (
+                      <li key={risk.id} className="flex items-center justify-between text-sm">
+                        <Link
+                          to={`/risks/${risk.id}`}
+                          className="text-red-700 hover:text-red-900 hover:underline truncate max-w-xs"
+                        >
+                          {risk.title}
+                        </Link>
+                        <span className="text-xs bg-red-200 text-red-800 px-2 py-1 rounded-full">
+                          Score: {risk.riskScore}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Overdue Warning */}
+              {(riskOverview?.overdue ?? 0) > 0 && (
+                <div className="mt-4 flex items-center text-amber-700 bg-amber-50 rounded-lg p-3">
+                  <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span className="text-sm font-medium">
+                    {riskOverview?.overdue} risk{riskOverview?.overdue !== 1 ? 's' : ''} overdue for remediation
+                  </span>
+                </div>
+              )}
+
+              {/* No risks message */}
+              {riskOverview?.total === 0 && (
+                <div className="text-center py-6 text-gray-500">
+                  <svg className="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <p className="text-sm">No open risks. Great job maintaining compliance!</p>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Compliance Matrix Heatmap */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold text-gray-900">Compliance Matrix</h3>
+            <div className="flex items-center gap-4">
+              {/* Legend */}
+              <div className="flex items-center gap-3 text-xs">
+                <div className="flex items-center gap-1">
+                  <div className="w-3 h-3 rounded bg-green-500"></div>
+                  <span className="text-gray-600">Compliant</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <div className="w-3 h-3 rounded bg-yellow-500"></div>
+                  <span className="text-gray-600">In Progress</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <div className="w-3 h-3 rounded bg-red-500"></div>
+                  <span className="text-gray-600">Non-Compliant</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <div className="w-3 h-3 rounded bg-gray-300"></div>
+                  <span className="text-gray-600">Not Assessed</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {loadingMatrix ? (
+            <div className="h-48 bg-gray-100 rounded animate-pulse"></div>
+          ) : complianceMatrix && complianceMatrix.aiSystems.length > 0 && complianceMatrix.frameworks.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="min-w-full">
+                <thead>
+                  <tr>
+                    <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider py-2 pr-4 sticky left-0 bg-white">
+                      AI System
+                    </th>
+                    {complianceMatrix.frameworks.map((framework) => (
+                      <th
+                        key={framework.id}
+                        className="text-center text-xs font-medium text-gray-500 uppercase tracking-wider py-2 px-2"
+                        title={framework.name}
+                      >
+                        {framework.name.length > 12 ? framework.name.slice(0, 12) + '...' : framework.name}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {complianceMatrix.aiSystems.map((aiSystem) => (
+                    <tr key={aiSystem.id} className="hover:bg-gray-50">
+                      <td className="py-2 pr-4 text-sm font-medium text-gray-900 sticky left-0 bg-white">
+                        <Link
+                          to={`/ai-systems/${aiSystem.id}`}
+                          className="hover:text-primary hover:underline truncate block max-w-[150px]"
+                          title={aiSystem.name}
+                        >
+                          {aiSystem.name}
+                        </Link>
+                        {aiSystem.riskTier && (
+                          <span className="text-xs text-gray-500 capitalize">{aiSystem.riskTier.replace('_', ' ')}</span>
+                        )}
+                      </td>
+                      {complianceMatrix.frameworks.map((framework) => {
+                        const cellData = complianceMatrix.matrix[aiSystem.id]?.[framework.id];
+                        const status = cellData?.status || 'not_assessed';
+                        return (
+                          <td key={framework.id} className="py-2 px-2 text-center">
+                            <div
+                              className={`w-8 h-8 mx-auto rounded cursor-pointer transition-transform hover:scale-110 ${getStatusColor(status)}`}
+                              title={`${aiSystem.name} - ${framework.name}: ${getStatusLabel(status)}`}
+                            />
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              {/* Summary Stats */}
+              <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between text-sm">
+                <div className="text-gray-600">
+                  {complianceMatrix.summary.totalSystems} AI System{complianceMatrix.summary.totalSystems !== 1 ? 's' : ''} × {complianceMatrix.summary.totalFrameworks} Framework{complianceMatrix.summary.totalFrameworks !== 1 ? 's' : ''}
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="text-green-600 font-medium">
+                    {complianceMatrix.summary.statusCounts.compliant} Compliant
+                  </span>
+                  <span className="text-yellow-600 font-medium">
+                    {complianceMatrix.summary.statusCounts.in_progress} In Progress
+                  </span>
+                  <span className="text-red-600 font-medium">
+                    {complianceMatrix.summary.statusCounts.non_compliant} Non-Compliant
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center py-8 text-gray-500">
+              <svg className="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
+              </svg>
+              <p className="text-sm mb-2">No compliance data to display</p>
+              <p className="text-xs text-gray-400">
+                {complianceMatrix?.aiSystems.length === 0 && 'Add AI Systems to start tracking compliance'}
+                {complianceMatrix?.aiSystems.length !== 0 && complianceMatrix?.frameworks.length === 0 && 'No frameworks configured'}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Action Items Widget */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <h3 className="text-lg font-semibold text-gray-900">Action Items</h3>
+              {actionItems && actionItems.overdue > 0 && (
+                <span className="bg-red-100 text-red-700 text-xs font-medium px-2 py-1 rounded-full">
+                  {actionItems.overdue} overdue
+                </span>
+              )}
+            </div>
+            <Link to="/risks" className="text-sm text-primary hover:text-primary/80 font-medium">
+              View Risk Register →
+            </Link>
+          </div>
+
+          {loadingActionItems ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-16 bg-gray-100 rounded animate-pulse"></div>
+              ))}
+            </div>
+          ) : actionItems && actionItems.items.length > 0 ? (
+            <div className="space-y-3">
+              {actionItems.items.map((item) => (
+                <Link
+                  key={item.id}
+                  to={`/risks/${item.risk.id}`}
+                  className={`block p-4 rounded-lg border transition-colors hover:bg-gray-50 ${
+                    item.isOverdue ? 'border-red-200 bg-red-50/50' : 'border-gray-200'
+                  }`}
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-sm font-medium text-gray-900 truncate">{item.title}</h4>
+                        {item.status === 'in_progress' && (
+                          <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">In Progress</span>
+                        )}
+                      </div>
+                      <p className="text-xs text-gray-500 mt-1 truncate">
+                        Risk: {item.risk.title}
+                      </p>
+                      {item.assignee && (
+                        <p className="text-xs text-gray-400 mt-0.5">
+                          Assigned to: {item.assignee.name}
+                        </p>
+                      )}
+                    </div>
+                    <div className={`text-xs font-medium whitespace-nowrap ml-4 ${
+                      item.isOverdue ? 'text-red-600' : item.dueDate ? 'text-gray-600' : 'text-gray-400'
+                    }`}>
+                      {item.isOverdue && (
+                        <span className="inline-flex items-center">
+                          <svg className="w-3 h-3 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9 7a1 1 0 112 0v4a1 1 0 11-2 0V7zm1 8a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd" />
+                          </svg>
+                          Overdue
+                        </span>
+                      )}
+                      {!item.isOverdue && formatDueDate(item.dueDate)}
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-gray-500">
+              <svg className="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+              </svg>
+              <p className="text-sm">No outstanding action items</p>
+              <p className="text-xs text-gray-400 mt-1">Action items from your risk register will appear here</p>
+            </div>
+          )}
         </div>
 
         {/* Quick Actions - Only shown to non-viewers */}
