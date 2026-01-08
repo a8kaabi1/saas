@@ -1,8 +1,17 @@
 import { useAuth } from '../context/AuthContext';
 import { Link } from 'react-router-dom';
+import { useState } from 'react';
 
 export function Dashboard() {
   const { user, logout } = useAuth();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Check if user is admin
+  const isAdmin = user?.role === 'org_admin';
+  // Check if user can manage risks/vendors
+  const canManageRisksVendors = ['org_admin', 'audit_manager', 'risk_vendor_manager'].includes(user?.role || '');
+  // Check if user can create audits
+  const canCreateAudits = ['org_admin', 'audit_manager'].includes(user?.role || '');
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -19,6 +28,68 @@ export function Dashboard() {
                 <Link to="/policies" className="text-sm font-medium text-gray-600 hover:text-gray-900">Policies</Link>
                 <Link to="/risks" className="text-sm font-medium text-gray-600 hover:text-gray-900">Risks</Link>
                 <Link to="/vendors" className="text-sm font-medium text-gray-600 hover:text-gray-900">Vendors</Link>
+
+                {/* Settings Dropdown */}
+                <div className="relative">
+                  <button
+                    onClick={() => setSettingsOpen(!settingsOpen)}
+                    className="flex items-center gap-1 text-sm font-medium text-gray-600 hover:text-gray-900"
+                  >
+                    Settings
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+
+                  {settingsOpen && (
+                    <div className="absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-gray-200 z-50">
+                      <div className="py-1">
+                        <Link
+                          to="/settings/profile"
+                          className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                          onClick={() => setSettingsOpen(false)}
+                        >
+                          Profile
+                        </Link>
+                        <Link
+                          to="/settings/organization"
+                          className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                          onClick={() => setSettingsOpen(false)}
+                        >
+                          Organization
+                        </Link>
+
+                        {/* Admin-only settings */}
+                        {isAdmin && (
+                          <>
+                            <div className="border-t border-gray-100 my-1"></div>
+                            <Link
+                              to="/settings/billing"
+                              className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                              onClick={() => setSettingsOpen(false)}
+                            >
+                              Billing
+                            </Link>
+                            <Link
+                              to="/settings/users"
+                              className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                              onClick={() => setSettingsOpen(false)}
+                            >
+                              Users
+                            </Link>
+                            <Link
+                              to="/settings/integrations"
+                              className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                              onClick={() => setSettingsOpen(false)}
+                            >
+                              Integrations
+                            </Link>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </nav>
             </div>
             <div className="flex items-center gap-4">

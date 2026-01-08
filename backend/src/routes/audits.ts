@@ -25,7 +25,7 @@ router.get('/', async (req: Request, res: Response) => {
             fullName: true,
           },
         },
-        auditFrameworks: {
+        frameworks: {
           include: {
             framework: {
               select: {
@@ -34,7 +34,7 @@ router.get('/', async (req: Request, res: Response) => {
             },
           },
         },
-        auditAiSystems: {
+        aiSystems: {
           include: {
             aiSystem: {
               select: {
@@ -74,17 +74,17 @@ router.get('/:id', async (req: Request, res: Response) => {
             email: true,
           },
         },
-        auditFrameworks: {
+        frameworks: {
           include: {
             framework: true,
           },
         },
-        auditAiSystems: {
+        aiSystems: {
           include: {
             aiSystem: true,
           },
         },
-        auditResponses: {
+        responses: {
           include: {
             question: true,
           },
