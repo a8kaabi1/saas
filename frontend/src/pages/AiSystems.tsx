@@ -65,11 +65,28 @@ export function AiSystems() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<AiSystem | null>(null);
 
+  // Search state
+  const [searchQuery, setSearchQuery] = useState('');
+
   // Import modal state
   const [showImportModal, setShowImportModal] = useState(false);
   const [importing, setImporting] = useState(false);
   const [duplicateMode, setDuplicateMode] = useState<'skip' | 'update' | 'error'>('skip');
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
+
+  // Filter AI systems based on search query
+  const filteredAiSystems = aiSystems.filter((system) => {
+    if (!searchQuery.trim()) return true;
+    const query = searchQuery.toLowerCase();
+    return (
+      system.name.toLowerCase().includes(query) ||
+      system.description?.toLowerCase().includes(query) ||
+      system.systemOwner?.toLowerCase().includes(query) ||
+      system.businessUnit?.toLowerCase().includes(query) ||
+      system.riskTier.toLowerCase().includes(query) ||
+      system.deploymentStage.toLowerCase().includes(query)
+    );
+  });
 
   useEffect(() => {
     fetchAiSystems();
@@ -470,6 +487,39 @@ export function AiSystems() {
           </div>
         )}
 
+        {/* Search Bar */}
+        <div className="mb-6">
+          <div className="relative">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <svg className="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              placeholder="Search AI systems by name, description, owner, risk tier..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent sm:text-sm"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute inset-y-0 right-0 pr-3 flex items-center"
+              >
+                <svg className="h-5 w-5 text-gray-400 hover:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            )}
+          </div>
+          {searchQuery && (
+            <p className="mt-2 text-sm text-gray-500">
+              Showing {filteredAiSystems.length} of {aiSystems.length} systems
+            </p>
+          )}
+        </div>
+
         {loading ? (
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
@@ -495,6 +545,23 @@ export function AiSystems() {
                 Add First AI System
               </Link>
             )}
+          </div>
+        ) : filteredAiSystems.length === 0 ? (
+          /* No Search Results */
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center">
+            <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <h3 className="mt-4 text-lg font-medium text-gray-900">No matching AI systems</h3>
+            <p className="mt-2 text-sm text-gray-600">
+              No AI systems match your search for "{searchQuery}".
+            </p>
+            <button
+              onClick={() => setSearchQuery('')}
+              className="mt-4 text-primary hover:text-primary-hover font-medium"
+            >
+              Clear search
+            </button>
           </div>
         ) : (
           /* AI Systems List */
@@ -523,7 +590,7 @@ export function AiSystems() {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {aiSystems.map((system) => (
+                {filteredAiSystems.map((system) => (
                   <tr key={system.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>

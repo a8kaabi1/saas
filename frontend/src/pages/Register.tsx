@@ -11,6 +11,8 @@ export function Register() {
     organizationName: '',
     industry: '',
     country: '',
+    acceptTerms: false,
+    acceptPrivacy: false,
   });
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -45,9 +47,10 @@ export function Register() {
   ];
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const { name, value, type } = e.target;
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value,
+      [name]: type === 'checkbox' ? (e.target as HTMLInputElement).checked : value,
     });
   };
 
@@ -74,6 +77,16 @@ export function Register() {
 
     if (!hasUpperCase || !hasLowerCase || !hasNumber || !hasSpecialChar) {
       setError('Password must include uppercase, lowercase, number, and special character');
+      return;
+    }
+
+    if (!formData.acceptTerms) {
+      setError('You must accept the Terms of Service');
+      return;
+    }
+
+    if (!formData.acceptPrivacy) {
+      setError('You must accept the Privacy Policy');
       return;
     }
 
@@ -246,16 +259,40 @@ export function Register() {
             </div>
           </div>
 
-          <div className="text-xs text-gray-500">
-            By registering, you agree to our{' '}
-            <a href="/terms" className="text-primary hover:underline">
-              Terms of Service
-            </a>{' '}
-            and{' '}
-            <a href="/privacy" className="text-primary hover:underline">
-              Privacy Policy
-            </a>
-            .
+          <div className="space-y-3">
+            <div className="flex items-start">
+              <input
+                id="acceptTerms"
+                name="acceptTerms"
+                type="checkbox"
+                checked={formData.acceptTerms}
+                onChange={handleChange}
+                className="h-4 w-4 text-primary border-gray-300 rounded focus:ring-primary mt-0.5"
+              />
+              <label htmlFor="acceptTerms" className="ml-2 text-sm text-gray-600">
+                I agree to the{' '}
+                <a href="/terms" className="text-primary hover:underline">
+                  Terms of Service
+                </a>
+              </label>
+            </div>
+
+            <div className="flex items-start">
+              <input
+                id="acceptPrivacy"
+                name="acceptPrivacy"
+                type="checkbox"
+                checked={formData.acceptPrivacy}
+                onChange={handleChange}
+                className="h-4 w-4 text-primary border-gray-300 rounded focus:ring-primary mt-0.5"
+              />
+              <label htmlFor="acceptPrivacy" className="ml-2 text-sm text-gray-600">
+                I agree to the{' '}
+                <a href="/privacy" className="text-primary hover:underline">
+                  Privacy Policy
+                </a>
+              </label>
+            </div>
           </div>
 
           <div>

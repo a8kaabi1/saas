@@ -19,6 +19,7 @@ import certificatesRoutes from './routes/certificates';
 import auditLogsRoutes from './routes/auditLogs';
 import packagesRoutes from './routes/packages';
 import frameworksRoutes from './routes/frameworks';
+import subscriptionsRoutes from './routes/subscriptions';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -61,6 +62,7 @@ app.use('/api/certificates', certificatesRoutes);
 app.use('/api/audit-logs', auditLogsRoutes);
 app.use('/api/packages', packagesRoutes);
 app.use('/api/frameworks', frameworksRoutes);
+app.use('/api/subscriptions', subscriptionsRoutes);
 
 // 404 handler
 app.use((req, res) => {

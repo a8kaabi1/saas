@@ -1,10 +1,46 @@
 import { useAuth } from '../context/AuthContext';
 import { Link } from 'react-router-dom';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+
+interface Subscription {
+  status: string;
+  trialEndsAt: string | null;
+  daysRemaining: number | null;
+  package: {
+    name: string;
+    slug: string;
+  };
+}
 
 export function Dashboard() {
-  const { user, logout } = useAuth();
+  const { user, logout, token } = useAuth();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [subscription, setSubscription] = useState<Subscription | null>(null);
+  const [loadingSubscription, setLoadingSubscription] = useState(true);
+
+  useEffect(() => {
+    const fetchSubscription = async () => {
+      try {
+        const response = await fetch('http://localhost:3001/api/subscriptions/current', {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+        if (response.ok) {
+          const data = await response.json();
+          setSubscription(data.subscription);
+        }
+      } catch (error) {
+        console.error('Failed to fetch subscription:', error);
+      } finally {
+        setLoadingSubscription(false);
+      }
+    };
+
+    if (token) {
+      fetchSubscription();
+    }
+  }, [token]);
 
   // Check if user is admin
   const isAdmin = user?.role === 'org_admin';
@@ -110,6 +146,34 @@ export function Dashboard() {
           </div>
         </div>
       </header>
+
+      {/* Trial Status Banner */}
+      {subscription?.status === 'trial' && subscription.daysRemaining !== null && (
+        <div className="bg-gradient-to-r from-primary to-blue-700 text-white">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center">
+                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span className="text-sm font-medium">
+                  Free Trial: {subscription.daysRemaining} {subscription.daysRemaining === 1 ? 'day' : 'days'} remaining
+                </span>
+                <span className="mx-2 text-blue-200">•</span>
+                <span className="text-sm text-blue-100">
+                  {subscription.package.name} Plan
+                </span>
+              </div>
+              <Link
+                to="/settings/billing"
+                className="text-sm font-medium bg-white text-primary px-4 py-1.5 rounded-lg hover:bg-blue-50 transition-colors"
+              >
+                Upgrade Now
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

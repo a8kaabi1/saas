@@ -105,6 +105,9 @@ router.post('/register', async (req: Request, res: Response) => {
         },
       });
 
+      // Generate email verification token
+      const emailVerificationToken = crypto.randomBytes(32).toString('hex');
+
       // Create user
       const user = await tx.user.create({
         data: {
@@ -113,12 +116,23 @@ router.post('/register', async (req: Request, res: Response) => {
           fullName,
           organizationId: organization.id,
           role: 'org_admin',
-          emailVerified: true, // For development, skip email verification
+          emailVerified: true, // For development, auto-verify to ease testing
+          emailVerificationToken, // Store token for verification flow testing
         },
       });
 
-      return { user, organization };
+      return { user, organization, emailVerificationToken };
     });
+
+    // Log verification link in development (even though auto-verified for testing)
+    const verificationUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/verify-email?token=${result.emailVerificationToken}`;
+    console.log('============================================');
+    console.log('  NEW USER REGISTRATION');
+    console.log('  Email:', result.user.email);
+    console.log('  Organization:', result.organization.name);
+    console.log('  Email Verification Link:', verificationUrl);
+    console.log('  (Auto-verified in development mode)');
+    console.log('============================================');
 
     // Generate tokens
     const tokenPayload: JwtPayload = {
@@ -499,6 +513,83 @@ router.post('/reset-password', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Reset password error:', error);
     res.status(500).json({ message: 'Failed to reset password' });
+  }
+});
+
+// POST /api/auth/verify-email
+router.post('/verify-email', async (req: Request, res: Response) => {
+  try {
+    const { token } = req.body;
+
+    if (!token) {
+      return res.status(400).json({ message: 'Verification token is required' });
+    }
+
+    // Find user with this verification token
+    const user = await prisma.user.findFirst({
+      where: { emailVerificationToken: token },
+    });
+
+    if (!user) {
+      return res.status(400).json({ message: 'Invalid or expired verification token' });
+    }
+
+    // Mark email as verified
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        emailVerified: true,
+        emailVerificationToken: null,
+      },
+    });
+
+    console.log('============================================');
+    console.log('  EMAIL VERIFIED SUCCESSFULLY');
+    console.log('  User:', user.email);
+    console.log('============================================');
+
+    res.json({ message: 'Email verified successfully' });
+  } catch (error) {
+    console.error('Email verification error:', error);
+    res.status(500).json({ message: 'Failed to verify email' });
+  }
+});
+
+// POST /api/auth/resend-verification
+router.post('/resend-verification', authenticate, async (req: Request, res: Response) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.id },
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (user.emailVerified) {
+      return res.status(400).json({ message: 'Email is already verified' });
+    }
+
+    // Generate new verification token
+    const verificationToken = crypto.randomBytes(32).toString('hex');
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { emailVerificationToken: verificationToken },
+    });
+
+    // In development, log the verification link
+    const verificationUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/verify-email?token=${verificationToken}`;
+    console.log('============================================');
+    console.log('  EMAIL VERIFICATION LINK');
+    console.log('  User:', user.email);
+    console.log('  Link:', verificationUrl);
+    console.log('============================================');
+
+    res.json({ message: 'Verification email sent. Check server console for the link.' });
+  } catch (error) {
+    console.error('Resend verification error:', error);
+    res.status(500).json({ message: 'Failed to resend verification email' });
   }
 });
 

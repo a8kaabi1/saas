@@ -1,0 +1,8 @@
+{
+  "fullName": "Email Verify Test User",
+  "email": "verifytest@example.com",
+  "password": "TestPass123!",
+  "organizationName": "Email Verify Test Org",
+  "industry": "Technology",
+  "country": "United Arab Emirates"
+}
