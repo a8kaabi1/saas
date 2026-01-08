@@ -1,0 +1,316 @@
+import { Router, Request, Response } from 'express';
+import bcrypt from 'bcrypt';
+import crypto from 'crypto';
+import prisma from '../utils/prisma';
+import { authenticate, authorize } from '../middleware/auth';
+
+const router = Router();
+
+// All routes require authentication
+router.use(authenticate);
+
+// GET /api/users - List organization users
+router.get('/', async (req: Request, res: Response) => {
+  try {
+    const users = await prisma.user.findMany({
+      where: {
+        organizationId: req.user!.organizationId,
+      },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        role: true,
+        avatarUrl: true,
+        emailVerified: true,
+        lastLoginAt: true,
+        createdAt: true,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    res.json({ users });
+  } catch (error) {
+    console.error('Get users error:', error);
+    res.status(500).json({ message: 'Failed to get users' });
+  }
+});
+
+// POST /api/users/invite - Invite a user (org_admin only)
+router.post('/invite', authorize('org_admin'), async (req: Request, res: Response) => {
+  try {
+    const { email, role } = req.body;
+
+    if (!email || !role) {
+      return res.status(400).json({ message: 'Email and role are required' });
+    }
+
+    // Validate role
+    const validRoles = ['audit_manager', 'contributor', 'risk_vendor_manager', 'viewer'];
+    if (!validRoles.includes(role)) {
+      return res.status(400).json({ message: 'Invalid role' });
+    }
+
+    // Check if user already exists in this organization
+    const existingUser = await prisma.user.findFirst({
+      where: {
+        email: email.toLowerCase(),
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (existingUser) {
+      return res.status(400).json({ message: 'User already exists in organization' });
+    }
+
+    // Check if invitation already exists
+    const existingInvitation = await prisma.invitation.findFirst({
+      where: {
+        email: email.toLowerCase(),
+        organizationId: req.user!.organizationId,
+        acceptedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+
+    if (existingInvitation) {
+      return res.status(400).json({ message: 'Invitation already sent' });
+    }
+
+    // Generate invitation token
+    const token = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7); // 7 days
+
+    const invitation = await prisma.invitation.create({
+      data: {
+        email: email.toLowerCase(),
+        role,
+        token,
+        organizationId: req.user!.organizationId,
+        invitedById: req.user!.id,
+        expiresAt,
+      },
+    });
+
+    // In development, log the invitation link
+    console.log(`\n=== INVITATION LINK ===`);
+    console.log(`Email: ${email}`);
+    console.log(`Role: ${role}`);
+    console.log(`Link: ${process.env.FRONTEND_URL}/accept-invitation/${token}`);
+    console.log(`========================\n`);
+
+    res.status(201).json({
+      message: 'Invitation sent',
+      invitation: {
+        id: invitation.id,
+        email: invitation.email,
+        role: invitation.role,
+        expiresAt: invitation.expiresAt,
+      },
+    });
+  } catch (error) {
+    console.error('Invite user error:', error);
+    res.status(500).json({ message: 'Failed to send invitation' });
+  }
+});
+
+// PUT /api/users/:id/role - Update user role (org_admin only)
+router.put('/:id/role', authorize('org_admin'), async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { role } = req.body;
+
+    if (!role) {
+      return res.status(400).json({ message: 'Role is required' });
+    }
+
+    // Validate role
+    const validRoles = ['org_admin', 'audit_manager', 'contributor', 'risk_vendor_manager', 'viewer'];
+    if (!validRoles.includes(role)) {
+      return res.status(400).json({ message: 'Invalid role' });
+    }
+
+    // Verify user belongs to organization
+    const user = await prisma.user.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Prevent self-demotion
+    if (id === req.user!.id && role !== 'org_admin') {
+      return res.status(400).json({ message: 'Cannot change your own role to non-admin' });
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id },
+      data: { role },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        role: true,
+      },
+    });
+
+    res.json({ user: updatedUser });
+  } catch (error) {
+    console.error('Update user role error:', error);
+    res.status(500).json({ message: 'Failed to update user role' });
+  }
+});
+
+// DELETE /api/users/:id - Remove user (org_admin only)
+router.delete('/:id', authorize('org_admin'), async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    // Verify user belongs to organization
+    const user = await prisma.user.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Prevent self-deletion
+    if (id === req.user!.id) {
+      return res.status(400).json({ message: 'Cannot delete your own account this way. Use account deletion instead.' });
+    }
+
+    // Delete user sessions
+    await prisma.userSession.deleteMany({ where: { userId: id } });
+
+    // Delete user
+    await prisma.user.delete({ where: { id } });
+
+    res.json({ message: 'User removed successfully' });
+  } catch (error) {
+    console.error('Delete user error:', error);
+    res.status(500).json({ message: 'Failed to remove user' });
+  }
+});
+
+// GET /api/users/profile - Get current user profile
+router.get('/profile', async (req: Request, res: Response) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.id },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        role: true,
+        avatarUrl: true,
+        emailVerified: true,
+        lastLoginAt: true,
+        createdAt: true,
+        organization: {
+          select: {
+            id: true,
+            name: true,
+            industry: true,
+            country: true,
+          },
+        },
+      },
+    });
+
+    res.json({ user });
+  } catch (error) {
+    console.error('Get profile error:', error);
+    res.status(500).json({ message: 'Failed to get profile' });
+  }
+});
+
+// PUT /api/users/profile - Update current user profile
+router.put('/profile', async (req: Request, res: Response) => {
+  try {
+    const { fullName, avatarUrl } = req.body;
+
+    const user = await prisma.user.update({
+      where: { id: req.user!.id },
+      data: {
+        ...(fullName && { fullName }),
+        ...(avatarUrl !== undefined && { avatarUrl }),
+      },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        role: true,
+        avatarUrl: true,
+      },
+    });
+
+    res.json({ user });
+  } catch (error) {
+    console.error('Update profile error:', error);
+    res.status(500).json({ message: 'Failed to update profile' });
+  }
+});
+
+// PUT /api/users/password - Change password
+router.put('/password', async (req: Request, res: Response) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ message: 'Current and new password are required' });
+    }
+
+    // Validate new password strength
+    if (newPassword.length < 8) {
+      return res.status(400).json({ message: 'Password must be at least 8 characters' });
+    }
+
+    // Get user with password hash
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.id },
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Verify current password
+    const isValid = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!isValid) {
+      return res.status(400).json({ message: 'Current password is incorrect' });
+    }
+
+    // Hash new password
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+
+    await prisma.user.update({
+      where: { id: req.user!.id },
+      data: { passwordHash },
+    });
+
+    // Invalidate all sessions (except current)
+    await prisma.userSession.deleteMany({
+      where: {
+        userId: req.user!.id,
+      },
+    });
+
+    res.json({ message: 'Password updated successfully. Please login again.' });
+  } catch (error) {
+    console.error('Change password error:', error);
+    res.status(500).json({ message: 'Failed to change password' });
+  }
+});
+
+export default router;

@@ -1,50 +1,158 @@
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { Login } from './pages/Login';
+import { Register } from './pages/Register';
+import { Dashboard } from './pages/Dashboard';
+import { Audits } from './pages/Audits';
+import { AiSystems } from './pages/AiSystems';
+import { AccessDenied } from './pages/AccessDenied';
+import { Billing } from './pages/settings/Billing';
+import { Users } from './pages/settings/Users';
+import { Integrations } from './pages/settings/Integrations';
+
+// Admin-only roles
+const ADMIN_ROLES = ['org_admin'];
 
 function App() {
   return (
-    <div className="min-h-screen bg-background">
-      <Routes>
-        <Route path="/" element={
-          <div className="flex items-center justify-center min-h-screen">
-            <div className="text-center">
-              <h1 className="text-4xl font-bold text-primary mb-4">AuditAI</h1>
-              <p className="text-lg text-muted-foreground mb-8">
-                AI-Powered Compliance Audit Platform
-              </p>
-              <div className="space-x-4">
-                <a
-                  href="/login"
-                  className="inline-flex items-center justify-center px-6 py-3 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
-                >
-                  Login
-                </a>
-                <a
-                  href="/register"
-                  className="inline-flex items-center justify-center px-6 py-3 border border-primary text-primary rounded-lg hover:bg-primary/5 transition-colors"
-                >
-                  Start Free Trial
+    <AuthProvider>
+      <div className="min-h-screen bg-background">
+        <Routes>
+          {/* Public routes */}
+          <Route path="/" element={
+            <div className="flex items-center justify-center min-h-screen">
+              <div className="text-center">
+                <h1 className="text-4xl font-bold text-primary mb-4">AuditAI</h1>
+                <p className="text-lg text-muted-foreground mb-8">
+                  AI-Powered Compliance Audit Platform
+                </p>
+                <div className="space-x-4">
+                  <a
+                    href="/login"
+                    className="inline-flex items-center justify-center px-6 py-3 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
+                  >
+                    Login
+                  </a>
+                  <a
+                    href="/register"
+                    className="inline-flex items-center justify-center px-6 py-3 border border-primary text-primary rounded-lg hover:bg-primary/5 transition-colors"
+                  >
+                    Start Free Trial
+                  </a>
+                </div>
+              </div>
+            </div>
+          } />
+
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<div className="p-8">Forgot Password (Coming Soon)</div>} />
+          <Route path="/access-denied" element={<AccessDenied />} />
+
+          {/* Protected routes */}
+          <Route path="/dashboard" element={
+            <ProtectedRoute>
+              <Dashboard />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/audits" element={
+            <ProtectedRoute>
+              <Audits />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/audits/*" element={
+            <ProtectedRoute>
+              <Audits />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/ai-systems" element={
+            <ProtectedRoute>
+              <AiSystems />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/ai-systems/*" element={
+            <ProtectedRoute>
+              <AiSystems />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/policies" element={
+            <ProtectedRoute>
+              <div className="p-8">Policies Page (Coming Soon)</div>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/risks" element={
+            <ProtectedRoute>
+              <div className="p-8">Risks Page (Coming Soon)</div>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/vendors" element={
+            <ProtectedRoute>
+              <div className="p-8">Vendors Page (Coming Soon)</div>
+            </ProtectedRoute>
+          } />
+
+          {/* Admin-only routes */}
+          <Route path="/settings/billing" element={
+            <ProtectedRoute requiredRoles={ADMIN_ROLES}>
+              <Billing />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/settings/users" element={
+            <ProtectedRoute requiredRoles={ADMIN_ROLES}>
+              <Users />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/settings/integrations" element={
+            <ProtectedRoute requiredRoles={ADMIN_ROLES}>
+              <Integrations />
+            </ProtectedRoute>
+          } />
+
+          {/* General settings routes (accessible by all authenticated users) */}
+          <Route path="/settings/profile" element={
+            <ProtectedRoute>
+              <div className="p-8">Profile Settings (Coming Soon)</div>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/settings/organization" element={
+            <ProtectedRoute>
+              <div className="p-8">Organization Settings (Coming Soon)</div>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/settings" element={
+            <ProtectedRoute>
+              <div className="p-8">Settings (Coming Soon)</div>
+            </ProtectedRoute>
+          } />
+
+          {/* Catch all - 404 */}
+          <Route path="*" element={
+            <div className="flex items-center justify-center min-h-screen">
+              <div className="text-center">
+                <h1 className="text-6xl font-bold text-gray-300 mb-4">404</h1>
+                <p className="text-lg text-muted-foreground">Page not found</p>
+                <a href="/" className="text-primary hover:underline mt-4 inline-block">
+                  Go Home
                 </a>
               </div>
             </div>
-          </div>
-        } />
-        <Route path="/login" element={<div className="p-8">Login Page (Coming Soon)</div>} />
-        <Route path="/register" element={<div className="p-8">Registration Page (Coming Soon)</div>} />
-        <Route path="/dashboard" element={<div className="p-8">Dashboard (Coming Soon)</div>} />
-        <Route path="*" element={
-          <div className="flex items-center justify-center min-h-screen">
-            <div className="text-center">
-              <h1 className="text-6xl font-bold text-gray-300 mb-4">404</h1>
-              <p className="text-lg text-muted-foreground">Page not found</p>
-              <a href="/" className="text-primary hover:underline mt-4 inline-block">
-                Go Home
-              </a>
-            </div>
-          </div>
-        } />
-      </Routes>
-    </div>
-  )
+          } />
+        </Routes>
+      </div>
+    </AuthProvider>
+  );
 }
 
-export default App
+export default App;

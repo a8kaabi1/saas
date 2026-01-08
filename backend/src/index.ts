@@ -7,6 +7,13 @@ import dotenv from 'dotenv';
 // Load environment variables
 dotenv.config();
 
+import authRoutes from './routes/auth';
+import auditsRoutes from './routes/audits';
+import aiSystemsRoutes from './routes/aiSystems';
+import risksRoutes from './routes/risks';
+import usersRoutes from './routes/users';
+import organizationsRoutes from './routes/organizations';
+
 const app = express();
 const PORT = process.env.PORT || 3001;
 
@@ -24,7 +31,7 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// API routes placeholder
+// API routes
 app.get('/api', (req, res) => {
   res.json({
     message: 'AuditAI API',
@@ -32,6 +39,16 @@ app.get('/api', (req, res) => {
     documentation: '/api/docs'
   });
 });
+
+// Auth routes
+app.use('/api/auth', authRoutes);
+
+// Protected routes
+app.use('/api/audits', auditsRoutes);
+app.use('/api/ai-systems', aiSystemsRoutes);
+app.use('/api/risks', risksRoutes);
+app.use('/api/users', usersRoutes);
+app.use('/api/organizations', organizationsRoutes);
 
 // 404 handler
 app.use((req, res) => {
