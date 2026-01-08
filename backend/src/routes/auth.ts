@@ -21,7 +21,13 @@ function generateAccessToken(payload: JwtPayload): string {
 }
 
 function generateRefreshToken(payload: JwtPayload): string {
-  return jwt.sign(payload, process.env.JWT_REFRESH_SECRET!, { expiresIn: '7d' });
+  // Add a unique jti (JWT ID) to ensure each refresh token is unique
+  // This enables proper token rotation detection
+  const tokenPayload = {
+    ...payload,
+    jti: crypto.randomBytes(16).toString('hex'),
+  };
+  return jwt.sign(tokenPayload, process.env.JWT_REFRESH_SECRET!, { expiresIn: '7d' });
 }
 
 // POST /api/auth/register
