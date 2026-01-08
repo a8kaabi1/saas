@@ -15,6 +15,7 @@ import usersRoutes from './routes/users';
 import organizationsRoutes from './routes/organizations';
 import apiKeysRoutes from './routes/apiKeys';
 import vendorsRoutes from './routes/vendors';
+import certificatesRoutes from './routes/certificates';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -53,6 +54,7 @@ app.use('/api/users', usersRoutes);
 app.use('/api/organizations', organizationsRoutes);
 app.use('/api/api-keys', apiKeysRoutes);
 app.use('/api/vendors', vendorsRoutes);
+app.use('/api/certificates', certificatesRoutes);
 
 // 404 handler
 app.use((req, res) => {

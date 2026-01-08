@@ -10,6 +10,7 @@ import { Audits } from './pages/Audits';
 import { AiSystems } from './pages/AiSystems';
 import { Risks } from './pages/Risks';
 import { Vendors } from './pages/Vendors';
+import { Certificates } from './pages/Certificates';
 import { AccessDenied } from './pages/AccessDenied';
 import { Billing } from './pages/settings/Billing';
 import { Users } from './pages/settings/Users';
@@ -113,6 +114,12 @@ function App() {
           <Route path="/vendors" element={
             <ProtectedRoute>
               <Vendors />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/certificates" element={
+            <ProtectedRoute>
+              <Certificates />
             </ProtectedRoute>
           } />
 
