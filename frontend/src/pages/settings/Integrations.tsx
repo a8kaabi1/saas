@@ -1,8 +1,58 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { PasswordConfirmModal } from '../../components/PasswordConfirmModal';
+
+interface ApiKey {
+  id: string;
+  name: string;
+  prefix: string;
+  createdAt: string;
+  lastUsed: string | null;
+}
 
 export function Integrations() {
-  const { user, logout } = useAuth();
+  const { user, logout, token } = useAuth();
+  const [showApiKeyModal, setShowApiKeyModal] = useState(false);
+  const [apiKeyName, setApiKeyName] = useState('');
+  const [generatedKey, setGeneratedKey] = useState<string | null>(null);
+  const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [showKeysSection, setShowKeysSection] = useState(false);
+
+  const handleGenerateApiKey = async (password: string) => {
+    const response = await fetch('http://localhost:3001/api/api-keys', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({ name: apiKeyName, password }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'Failed to generate API key');
+    }
+
+    setGeneratedKey(data.apiKey);
+    setApiKeyName('');
+    setMessage({ type: 'success', text: 'API key generated successfully. Make sure to copy it now - you won\'t be able to see it again!' });
+  };
+
+  const handleOpenGenerateModal = () => {
+    if (!apiKeyName.trim()) {
+      setMessage({ type: 'error', text: 'Please enter a name for the API key' });
+      return;
+    }
+    setShowApiKeyModal(true);
+  };
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    setMessage({ type: 'success', text: 'API key copied to clipboard!' });
+  };
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -77,7 +127,19 @@ export function Integrations() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {message && (
+              <div
+                className={`mb-6 p-4 rounded-md ${
+                  message.type === 'success'
+                    ? 'bg-green-50 text-green-800 border border-green-200'
+                    : 'bg-red-50 text-red-800 border border-red-200'
+                }`}
+              >
+                {message.text}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
               {/* Slack Integration */}
               <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
                 <div className="flex items-center mb-4">
@@ -113,10 +175,12 @@ export function Integrations() {
                   Configure SSO
                 </button>
               </div>
+            </div>
 
-              {/* API Keys */}
-              <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                <div className="flex items-center mb-4">
+            {/* API Keys Section */}
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center">
                   <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center">
                     <svg className="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
@@ -124,17 +188,89 @@ export function Integrations() {
                   </div>
                   <div className="ml-4">
                     <h3 className="text-lg font-semibold text-gray-900">API Keys</h3>
-                    <p className="text-sm text-gray-600">Programmatic access</p>
+                    <p className="text-sm text-gray-600">Programmatic access to AuditAI</p>
                   </div>
                 </div>
-                <button className="w-full px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
-                  Manage API Keys
-                </button>
               </div>
+
+              {/* Generated Key Display */}
+              {generatedKey && (
+                <div className="mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+                  <p className="text-sm font-medium text-yellow-800 mb-2">
+                    Your new API key (copy it now - it won't be shown again):
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 p-2 bg-white border border-yellow-300 rounded text-sm font-mono break-all">
+                      {generatedKey}
+                    </code>
+                    <button
+                      onClick={() => copyToClipboard(generatedKey)}
+                      className="px-3 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 transition-colors"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Generate New Key Form */}
+              <div className="border-t border-gray-200 pt-4">
+                <h4 className="text-sm font-medium text-gray-900 mb-3">Generate New API Key</h4>
+                <div className="flex gap-3">
+                  <input
+                    type="text"
+                    value={apiKeyName}
+                    onChange={(e) => setApiKeyName(e.target.value)}
+                    placeholder="API key name (e.g., Production, Development)"
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"
+                  />
+                  <button
+                    onClick={handleOpenGenerateModal}
+                    className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors whitespace-nowrap"
+                  >
+                    Generate API Key
+                  </button>
+                </div>
+                <p className="mt-2 text-xs text-gray-500">
+                  API keys provide full access to the AuditAI API on behalf of your organization.
+                </p>
+              </div>
+
+              {/* Existing Keys List */}
+              {apiKeys.length > 0 && (
+                <div className="border-t border-gray-200 mt-6 pt-4">
+                  <h4 className="text-sm font-medium text-gray-900 mb-3">Existing API Keys</h4>
+                  <div className="space-y-2">
+                    {apiKeys.map((key) => (
+                      <div key={key.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                        <div>
+                          <p className="font-medium text-gray-900">{key.name}</p>
+                          <p className="text-sm text-gray-500">
+                            {key.prefix}... | Created: {new Date(key.createdAt).toLocaleDateString()}
+                          </p>
+                        </div>
+                        <button className="text-red-600 hover:text-red-800 text-sm">
+                          Revoke
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
       </main>
+
+      {/* Password Confirmation Modal for API Key Generation */}
+      <PasswordConfirmModal
+        isOpen={showApiKeyModal}
+        onClose={() => setShowApiKeyModal(false)}
+        onConfirm={handleGenerateApiKey}
+        title="Generate API Key"
+        description="Please enter your password to generate a new API key. This key will have full access to the AuditAI API."
+        confirmText="Generate Key"
+      />
     </div>
   );
 }

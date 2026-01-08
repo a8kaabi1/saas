@@ -313,4 +313,67 @@ router.put('/password', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/users/change-email - Change email (requires password)
+router.post('/change-email', async (req: Request, res: Response) => {
+  try {
+    const { newEmail, password } = req.body;
+
+    if (!newEmail || !password) {
+      return res.status(400).json({ message: 'New email and password are required' });
+    }
+
+    // Validate email format
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(newEmail)) {
+      return res.status(400).json({ message: 'Invalid email format' });
+    }
+
+    // Get user with password hash
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.id },
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Verify password
+    const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
+    if (!isPasswordValid) {
+      return res.status(401).json({ message: 'Invalid password' });
+    }
+
+    // Check if new email is already in use
+    const existingUser = await prisma.user.findFirst({
+      where: {
+        email: newEmail.toLowerCase(),
+        id: { not: req.user!.id },
+      },
+    });
+
+    if (existingUser) {
+      return res.status(400).json({ message: 'Email already in use' });
+    }
+
+    // Update email
+    await prisma.user.update({
+      where: { id: req.user!.id },
+      data: {
+        email: newEmail.toLowerCase(),
+        emailVerified: false, // Require re-verification for new email
+      },
+    });
+
+    // Invalidate all sessions
+    await prisma.userSession.deleteMany({
+      where: { userId: req.user!.id },
+    });
+
+    res.json({ message: 'Email changed successfully. Please login with your new email.' });
+  } catch (error) {
+    console.error('Change email error:', error);
+    res.status(500).json({ message: 'Failed to change email' });
+  }
+});
+
 export default router;

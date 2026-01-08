@@ -3,6 +3,8 @@ import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
+import { ForgotPassword } from './pages/ForgotPassword';
+import { ResetPassword } from './pages/ResetPassword';
 import { Dashboard } from './pages/Dashboard';
 import { Audits } from './pages/Audits';
 import { AiSystems } from './pages/AiSystems';
@@ -10,6 +12,8 @@ import { AccessDenied } from './pages/AccessDenied';
 import { Billing } from './pages/settings/Billing';
 import { Users } from './pages/settings/Users';
 import { Integrations } from './pages/settings/Integrations';
+import { Profile } from './pages/settings/Profile';
+import { Organization } from './pages/settings/Organization';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -47,7 +51,8 @@ function App() {
 
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/forgot-password" element={<div className="p-8">Forgot Password (Coming Soon)</div>} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password/:token" element={<ResetPassword />} />
           <Route path="/access-denied" element={<AccessDenied />} />
 
           {/* Protected routes */}
@@ -121,13 +126,13 @@ function App() {
           {/* General settings routes (accessible by all authenticated users) */}
           <Route path="/settings/profile" element={
             <ProtectedRoute>
-              <div className="p-8">Profile Settings (Coming Soon)</div>
+              <Profile />
             </ProtectedRoute>
           } />
 
           <Route path="/settings/organization" element={
             <ProtectedRoute>
-              <div className="p-8">Organization Settings (Coming Soon)</div>
+              <Organization />
             </ProtectedRoute>
           } />
 

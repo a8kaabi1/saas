@@ -13,6 +13,7 @@ interface User {
 
 interface AuthContextType {
   user: User | null;
+  token: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
@@ -36,6 +37,7 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem('accessToken'));
   const [isLoading, setIsLoading] = useState(true);
   const navigate = useNavigate();
 
@@ -46,21 +48,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const checkAuth = async () => {
     try {
-      const token = localStorage.getItem('accessToken');
-      if (!token) {
+      const storedToken = localStorage.getItem('accessToken');
+      if (!storedToken) {
         setIsLoading(false);
         return;
       }
 
       const response = await fetch(`${API_URL}/api/auth/me`, {
         headers: {
-          'Authorization': `Bearer ${token}`,
+          'Authorization': `Bearer ${storedToken}`,
         },
         credentials: 'include',
       });
 
       if (response.ok) {
         const data = await response.json();
+        setToken(storedToken);
         setUser(data.user);
       } else {
         // Token is invalid, try to refresh
@@ -69,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Auth check failed:', error);
       localStorage.removeItem('accessToken');
+      setToken(null);
     } finally {
       setIsLoading(false);
     }
@@ -84,14 +88,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (response.ok) {
         const data = await response.json();
         localStorage.setItem('accessToken', data.accessToken);
+        setToken(data.accessToken);
         setUser(data.user);
       } else {
         localStorage.removeItem('accessToken');
+        setToken(null);
         setUser(null);
       }
     } catch (error) {
       console.error('Token refresh failed:', error);
       localStorage.removeItem('accessToken');
+      setToken(null);
       setUser(null);
     }
   };
@@ -113,6 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const data = await response.json();
     localStorage.setItem('accessToken', data.accessToken);
+    setToken(data.accessToken);
     setUser(data.user);
   };
 
@@ -130,6 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.error('Logout error:', error);
     } finally {
       localStorage.removeItem('accessToken');
+      setToken(null);
       setUser(null);
       navigate('/login');
     }
@@ -152,6 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const result = await response.json();
     localStorage.setItem('accessToken', result.accessToken);
+    setToken(result.accessToken);
     setUser(result.user);
   };
 
@@ -163,6 +173,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
+        token,
         isLoading,
         isAuthenticated: !!user,
         login,
