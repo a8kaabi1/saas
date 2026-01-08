@@ -1,6 +1,9 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../utils/prisma';
-import { authenticate } from '../middleware/auth';
+import { authenticate, authorize } from '../middleware/auth';
+
+// Non-viewer roles that can modify risks
+const NON_VIEWER_ROLES = ['org_admin', 'audit_manager', 'contributor', 'risk_vendor_manager'] as const;
 
 const router = Router();
 
@@ -130,8 +133,8 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/risks - Create a new risk
-router.post('/', async (req: Request, res: Response) => {
+// POST /api/risks - Create a new risk (non-viewer roles only)
+router.post('/', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response) => {
   try {
     const {
       title,
@@ -186,8 +189,8 @@ router.post('/', async (req: Request, res: Response) => {
   }
 });
 
-// PUT /api/risks/:id - Update a risk
-router.put('/:id', async (req: Request, res: Response) => {
+// PUT /api/risks/:id - Update a risk (non-viewer roles only)
+router.put('/:id', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const {
@@ -242,8 +245,8 @@ router.put('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /api/risks/:id - Delete a risk
-router.delete('/:id', async (req: Request, res: Response) => {
+// DELETE /api/risks/:id - Delete a risk (non-viewer roles only)
+router.delete('/:id', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
@@ -312,8 +315,8 @@ router.get('/:id/action-items', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/risks/:id/action-items - Create an action item
-router.post('/:id/action-items', async (req: Request, res: Response) => {
+// POST /api/risks/:id/action-items - Create an action item (non-viewer roles only)
+router.post('/:id/action-items', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { title, description, assigneeId, dueDate } = req.body;

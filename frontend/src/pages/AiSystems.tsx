@@ -1,8 +1,14 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
+// Roles that can create/edit/delete AI systems (everyone except viewer)
+const canModifyAiSystems = (role: string | undefined): boolean => {
+  return role !== 'viewer';
+};
+
 export function AiSystems() {
   const { user, logout } = useAuth();
+  const canModify = canModifyAiSystems(user?.role);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -45,15 +51,17 @@ export function AiSystems() {
               Track and manage your organization's AI systems.
             </p>
           </div>
-          <Link
-            to="/ai-systems/new"
-            className="inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
-          >
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Add AI System
-          </Link>
+          {canModify && (
+            <Link
+              to="/ai-systems/new"
+              className="inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Add AI System
+            </Link>
+          )}
         </div>
 
         {/* Empty State */}
@@ -63,14 +71,18 @@ export function AiSystems() {
           </svg>
           <h3 className="mt-4 text-lg font-medium text-gray-900">No AI systems registered</h3>
           <p className="mt-2 text-sm text-gray-600">
-            Start by adding your AI systems to the inventory.
+            {canModify
+              ? 'Start by adding your AI systems to the inventory.'
+              : 'No AI systems have been added yet. Contact your admin to add one.'}
           </p>
-          <Link
-            to="/ai-systems/new"
-            className="mt-6 inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
-          >
-            Add First AI System
-          </Link>
+          {canModify && (
+            <Link
+              to="/ai-systems/new"
+              className="mt-6 inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
+            >
+              Add First AI System
+            </Link>
+          )}
         </div>
       </main>
     </div>

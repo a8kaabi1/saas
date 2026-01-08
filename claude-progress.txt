@@ -292,12 +292,13 @@ Percentage: 4.7%
 ### Passing Features (New This Session)
 - Feature #12: Sensitive operations require password confirmation
 - Feature #13: Contributor cannot create audits
+- Feature #14: Viewer role is read-only
 
 ### Bug Fixes
 - Fixed "Invalid token" error during API key generation - AuthContext wasn't exposing the token through context
 
 ### Next Steps for Future Sessions
-1. Continue with Feature #14 and beyond
+1. Continue with Feature #15 and beyond
 2. Build out the audit wizard functionality
 3. Implement dashboard with real data
 4. Add more CRUD functionality for policies, vendors
@@ -306,4 +307,4 @@ Percentage: 4.7%
 - Servers: Backend (port 3001) and Frontend (port 5173) running
 - Database: PostgreSQL with test data
 - Git: Ready for commit
-- Features: 13/275 passing (4.7%)
+- Features: 14/275 passing (5.1%)

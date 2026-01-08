@@ -1,6 +1,9 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../utils/prisma';
-import { authenticate } from '../middleware/auth';
+import { authenticate, authorize } from '../middleware/auth';
+
+// Non-viewer roles that can modify AI systems
+const NON_VIEWER_ROLES = ['org_admin', 'audit_manager', 'contributor', 'risk_vendor_manager'] as const;
 
 const router = Router();
 
@@ -80,8 +83,8 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/ai-systems - Create a new AI system
-router.post('/', async (req: Request, res: Response) => {
+// POST /api/ai-systems - Create a new AI system (non-viewer roles only)
+router.post('/', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response) => {
   try {
     const {
       name,
@@ -137,8 +140,8 @@ router.post('/', async (req: Request, res: Response) => {
   }
 });
 
-// PUT /api/ai-systems/:id - Update an AI system
-router.put('/:id', async (req: Request, res: Response) => {
+// PUT /api/ai-systems/:id - Update an AI system (non-viewer roles only)
+router.put('/:id', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const updateData = req.body;
@@ -172,8 +175,8 @@ router.put('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /api/ai-systems/:id - Delete an AI system
-router.delete('/:id', async (req: Request, res: Response) => {
+// DELETE /api/ai-systems/:id - Delete an AI system (non-viewer roles only)
+router.delete('/:id', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
