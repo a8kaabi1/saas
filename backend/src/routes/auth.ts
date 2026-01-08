@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import prisma from '../utils/prisma';
 import { authenticate, JwtPayload } from '../middleware/auth';
+import { logAuthEvent } from '../utils/auditLogger';
 
 const router = Router();
 
@@ -189,12 +190,22 @@ router.post('/login', async (req: Request, res: Response) => {
     });
 
     if (!user) {
+      // Log failed login attempt (no user found)
+      await logAuthEvent(req, 'login_failed', null, null, {
+        email: email.toLowerCase(),
+        reason: 'User not found',
+      });
       return res.status(401).json({ message: 'Invalid email or password' });
     }
 
     // Verify password
     const isValidPassword = await bcrypt.compare(password, user.passwordHash);
     if (!isValidPassword) {
+      // Log failed login attempt (wrong password)
+      await logAuthEvent(req, 'login_failed', user.organizationId, user.id, {
+        email: email.toLowerCase(),
+        reason: 'Invalid password',
+      });
       return res.status(401).json({ message: 'Invalid email or password' });
     }
 
@@ -234,6 +245,11 @@ router.post('/login', async (req: Request, res: Response) => {
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
+    // Log successful login
+    await logAuthEvent(req, 'login_success', user.organizationId, user.id, {
+      email: user.email,
+    });
+
     res.json({
       accessToken,
       user: {
@@ -266,6 +282,11 @@ router.post('/logout', authenticate, async (req: Request, res: Response) => {
         },
       });
     }
+
+    // Log logout event
+    await logAuthEvent(req, 'logout', req.user!.organizationId, req.user!.id, {
+      email: req.user!.email,
+    });
 
     // Clear refresh token cookie
     res.clearCookie('refreshToken');

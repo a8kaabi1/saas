@@ -17,6 +17,7 @@ import { Users } from './pages/settings/Users';
 import { Integrations } from './pages/settings/Integrations';
 import { Profile } from './pages/settings/Profile';
 import { Organization } from './pages/settings/Organization';
+import { AuditLogs } from './pages/settings/AuditLogs';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -139,6 +140,12 @@ function App() {
           <Route path="/settings/integrations" element={
             <ProtectedRoute requiredRoles={ADMIN_ROLES}>
               <Integrations />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/settings/audit-logs" element={
+            <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
+              <AuditLogs />
             </ProtectedRoute>
           } />
 
