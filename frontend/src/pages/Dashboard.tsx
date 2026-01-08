@@ -16,7 +16,7 @@ export function Dashboard() {
   const { user, logout, token } = useAuth();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
-  const [loadingSubscription, setLoadingSubscription] = useState(true);
+  const [, setLoadingSubscription] = useState(true);
 
   useEffect(() => {
     const fetchSubscription = async () => {
@@ -46,8 +46,6 @@ export function Dashboard() {
   const isAdmin = user?.role === 'org_admin';
   // Check if user is viewer (read-only)
   const isViewer = user?.role === 'viewer';
-  // Check if user can manage risks/vendors
-  const canManageRisksVendors = ['org_admin', 'audit_manager', 'risk_vendor_manager'].includes(user?.role || '');
   // Check if user can create audits
   const canCreateAudits = ['org_admin', 'audit_manager'].includes(user?.role || '');
   // Check if user can create/modify resources (not viewer)

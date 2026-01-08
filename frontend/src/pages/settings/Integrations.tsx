@@ -23,9 +23,8 @@ export function Integrations() {
   const [showApiKeyModal, setShowApiKeyModal] = useState(false);
   const [apiKeyName, setApiKeyName] = useState('');
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
-  const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
+  const [apiKeys, _setApiKeys] = useState<ApiKey[]>([]);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [showKeysSection, setShowKeysSection] = useState(false);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [showSsoModal, setShowSsoModal] = useState(false);
   const [ssoConfig, setSsoConfig] = useState({ clientId: '', tenantId: '' });

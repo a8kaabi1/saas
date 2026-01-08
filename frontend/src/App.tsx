@@ -24,6 +24,7 @@ import { AuditEdit } from './pages/AuditEdit';
 import { RiskDetail } from './pages/RiskDetail';
 import { Landing } from './pages/Landing';
 import { Pricing } from './pages/Pricing';
+import { SessionTimeoutWarning } from './components/SessionTimeoutWarning';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -35,6 +36,7 @@ function App() {
   return (
     <AuthProvider>
       <div className="min-h-screen bg-background">
+        <SessionTimeoutWarning />
         <Routes>
           {/* Public routes */}
           <Route path="/" element={<Landing />} />
