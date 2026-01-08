@@ -22,6 +22,8 @@ import { AuditNew } from './pages/AuditNew';
 import { AuditDetail } from './pages/AuditDetail';
 import { AuditEdit } from './pages/AuditEdit';
 import { RiskDetail } from './pages/RiskDetail';
+import { Landing } from './pages/Landing';
+import { Pricing } from './pages/Pricing';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -35,30 +37,8 @@ function App() {
       <div className="min-h-screen bg-background">
         <Routes>
           {/* Public routes */}
-          <Route path="/" element={
-            <div className="flex items-center justify-center min-h-screen">
-              <div className="text-center">
-                <h1 className="text-4xl font-bold text-primary mb-4">AuditAI</h1>
-                <p className="text-lg text-muted-foreground mb-8">
-                  AI-Powered Compliance Audit Platform
-                </p>
-                <div className="space-x-4">
-                  <a
-                    href="/login"
-                    className="inline-flex items-center justify-center px-6 py-3 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
-                  >
-                    Login
-                  </a>
-                  <a
-                    href="/register"
-                    className="inline-flex items-center justify-center px-6 py-3 border border-primary text-primary rounded-lg hover:bg-primary/5 transition-colors"
-                  >
-                    Start Free Trial
-                  </a>
-                </div>
-              </div>
-            </div>
-          } />
+          <Route path="/" element={<Landing />} />
+          <Route path="/pricing" element={<Pricing />} />
 
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
