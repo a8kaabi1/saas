@@ -176,6 +176,97 @@ router.put('/:id', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Res
   }
 });
 
+// POST /api/vendors/:id/ai-systems - Link vendor to AI system (non-viewer roles only)
+router.post('/:id/ai-systems', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { aiSystemId } = req.body;
+
+    if (!aiSystemId) {
+      return res.status(400).json({ message: 'AI system ID is required' });
+    }
+
+    // Verify vendor belongs to organization
+    const vendor = await prisma.vendor.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!vendor) {
+      return res.status(404).json({ message: 'Vendor not found' });
+    }
+
+    // Verify AI system belongs to organization
+    const aiSystem = await prisma.aiSystem.findFirst({
+      where: {
+        id: aiSystemId,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!aiSystem) {
+      return res.status(404).json({ message: 'AI system not found' });
+    }
+
+    // Create link (will fail if already exists due to unique constraint)
+    const link = await prisma.vendorAiSystemLink.create({
+      data: {
+        vendorId: id,
+        aiSystemId,
+      },
+      include: {
+        aiSystem: {
+          select: {
+            name: true,
+          },
+        },
+      },
+    });
+
+    res.status(201).json({ link });
+  } catch (error: any) {
+    if (error.code === 'P2002') {
+      return res.status(400).json({ message: 'Link already exists' });
+    }
+    console.error('Link vendor to AI system error:', error);
+    res.status(500).json({ message: 'Failed to link vendor to AI system' });
+  }
+});
+
+// DELETE /api/vendors/:id/ai-systems/:aiSystemId - Unlink vendor from AI system (non-viewer roles only)
+router.delete('/:id/ai-systems/:aiSystemId', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response) => {
+  try {
+    const { id, aiSystemId } = req.params;
+
+    // Verify vendor belongs to organization
+    const vendor = await prisma.vendor.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!vendor) {
+      return res.status(404).json({ message: 'Vendor not found' });
+    }
+
+    // Delete the link
+    await prisma.vendorAiSystemLink.deleteMany({
+      where: {
+        vendorId: id,
+        aiSystemId,
+      },
+    });
+
+    res.json({ message: 'AI system unlinked successfully' });
+  } catch (error) {
+    console.error('Unlink vendor from AI system error:', error);
+    res.status(500).json({ message: 'Failed to unlink vendor from AI system' });
+  }
+});
+
 // DELETE /api/vendors/:id - Delete a vendor (non-viewer roles only)
 router.delete('/:id', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response) => {
   try {

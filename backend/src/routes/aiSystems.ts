@@ -69,6 +69,18 @@ router.get('/:id', async (req: Request, res: Response) => {
             },
           },
         },
+        vendorAiSystemLinks: {
+          include: {
+            vendor: {
+              select: {
+                id: true,
+                name: true,
+                category: true,
+                status: true,
+              },
+            },
+          },
+        },
       },
     });
 
