@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../utils/prisma';
-import { authenticate, authorize } from '../middleware/auth';
+import { authenticate, authorize, requireActiveSubscription } from '../middleware/auth';
 
 const router = Router();
 
@@ -104,8 +104,8 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/audits - Create a new audit (org_admin or audit_manager only)
-router.post('/', authorize('org_admin', 'audit_manager'), async (req: Request, res: Response) => {
+// POST /api/audits - Create a new audit (org_admin or audit_manager only, requires active subscription)
+router.post('/', authorize('org_admin', 'audit_manager'), requireActiveSubscription, async (req: Request, res: Response) => {
   try {
     const { name, description, packageId, aiSystemIds, frameworkIds } = req.body;
 

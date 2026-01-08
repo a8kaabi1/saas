@@ -6,6 +6,7 @@ interface Subscription {
   status: string;
   trialEndsAt: string | null;
   daysRemaining: number | null;
+  isExpired: boolean;
   package: {
     name: string;
     slug: string;
@@ -145,8 +146,32 @@ export function Dashboard() {
         </div>
       </header>
 
-      {/* Trial Status Banner */}
-      {subscription?.status === 'trial' && subscription.daysRemaining !== null && (
+      {/* Trial Expired Banner */}
+      {subscription?.isExpired && (
+        <div className="bg-gradient-to-r from-red-600 to-red-700 text-white">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center">
+                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <span className="text-sm font-medium">
+                  Your trial has expired. Upgrade now to continue creating audits and accessing all features.
+                </span>
+              </div>
+              <Link
+                to="/settings/billing"
+                className="text-sm font-medium bg-white text-red-600 px-4 py-1.5 rounded-lg hover:bg-red-50 transition-colors"
+              >
+                Upgrade Now
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Trial Status Banner (non-expired) */}
+      {subscription?.status === 'trial' && !subscription.isExpired && subscription.daysRemaining !== null && (
         <div className="bg-gradient-to-r from-primary to-blue-700 text-white">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
             <div className="flex items-center justify-between">

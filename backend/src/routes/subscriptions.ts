@@ -25,13 +25,25 @@ router.get('/current', authenticate, async (req: any, res) => {
       return res.status(404).json({ message: 'No subscription found' });
     }
 
-    // Calculate days remaining in trial
+    // Calculate days remaining in trial and check if expired
     let daysRemaining = null;
+    let isExpired = false;
+
     if (subscription.status === 'trial' && subscription.trialEndsAt) {
       const now = new Date();
       const trialEnd = new Date(subscription.trialEndsAt);
       const diffTime = trialEnd.getTime() - now.getTime();
-      daysRemaining = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+      daysRemaining = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+      if (daysRemaining <= 0) {
+        isExpired = true;
+        daysRemaining = 0;
+      }
+    }
+
+    // Also mark as expired if subscription status is cancelled or expired
+    if (subscription.status === 'cancelled' || subscription.status === 'expired') {
+      isExpired = true;
     }
 
     res.json({
@@ -43,6 +55,7 @@ router.get('/current', authenticate, async (req: any, res) => {
         currentPeriodEnd: subscription.currentPeriodEnd,
         cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
         daysRemaining,
+        isExpired,
         package: {
           id: subscription.package.id,
           name: subscription.package.name,

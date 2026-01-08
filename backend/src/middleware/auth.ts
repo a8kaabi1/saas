@@ -90,3 +90,53 @@ export const authorize = (...allowedRoles: string[]) => {
     next();
   };
 };
+
+// Middleware to check if subscription is active (not expired trial)
+export const requireActiveSubscription = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+
+    // Get the organization's subscription
+    const subscription = await prisma.subscription.findUnique({
+      where: { organizationId: req.user.organizationId },
+    });
+
+    if (!subscription) {
+      return res.status(403).json({
+        message: 'No active subscription',
+        code: 'NO_SUBSCRIPTION',
+        requiresUpgrade: true,
+      });
+    }
+
+    // Check if trial has expired
+    if (subscription.status === 'trial' && subscription.trialEndsAt) {
+      const now = new Date();
+      const trialEnd = new Date(subscription.trialEndsAt);
+
+      if (now > trialEnd) {
+        return res.status(403).json({
+          message: 'Your trial has expired. Please upgrade to continue.',
+          code: 'TRIAL_EXPIRED',
+          requiresUpgrade: true,
+        });
+      }
+    }
+
+    // Check if subscription is cancelled or expired
+    if (subscription.status === 'cancelled' || subscription.status === 'expired') {
+      return res.status(403).json({
+        message: 'Your subscription has expired. Please upgrade to continue.',
+        code: 'SUBSCRIPTION_EXPIRED',
+        requiresUpgrade: true,
+      });
+    }
+
+    next();
+  } catch (error) {
+    console.error('Subscription check error:', error);
+    return res.status(500).json({ message: 'Failed to verify subscription status' });
+  }
+};
