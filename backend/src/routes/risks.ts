@@ -42,7 +42,7 @@ router.get('/', async (req: Request, res: Response) => {
             fullName: true,
           },
         },
-        riskAiSystemLinks: {
+        aiSystemLinks: {
           include: {
             aiSystem: {
               select: {
@@ -51,7 +51,7 @@ router.get('/', async (req: Request, res: Response) => {
             },
           },
         },
-        riskActionItems: {
+        actionItems: {
           select: {
             id: true,
             status: true,
@@ -89,12 +89,12 @@ router.get('/:id', async (req: Request, res: Response) => {
             email: true,
           },
         },
-        riskAiSystemLinks: {
+        aiSystemLinks: {
           include: {
             aiSystem: true,
           },
         },
-        riskControlLinks: {
+        controlLinks: {
           include: {
             control: {
               include: {
@@ -107,7 +107,7 @@ router.get('/:id', async (req: Request, res: Response) => {
             },
           },
         },
-        riskActionItems: {
+        actionItems: {
           include: {
             assignee: {
               select: {

@@ -8,6 +8,8 @@ import { ResetPassword } from './pages/ResetPassword';
 import { Dashboard } from './pages/Dashboard';
 import { Audits } from './pages/Audits';
 import { AiSystems } from './pages/AiSystems';
+import { Risks } from './pages/Risks';
+import { Vendors } from './pages/Vendors';
 import { AccessDenied } from './pages/AccessDenied';
 import { Billing } from './pages/settings/Billing';
 import { Users } from './pages/settings/Users';
@@ -104,13 +106,13 @@ function App() {
 
           <Route path="/risks" element={
             <ProtectedRoute>
-              <div className="p-8">Risks Page (Coming Soon)</div>
+              <Risks />
             </ProtectedRoute>
           } />
 
           <Route path="/vendors" element={
             <ProtectedRoute>
-              <div className="p-8">Vendors Page (Coming Soon)</div>
+              <Vendors />
             </ProtectedRoute>
           } />
 
