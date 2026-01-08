@@ -18,6 +18,9 @@ import { Integrations } from './pages/settings/Integrations';
 import { Profile } from './pages/settings/Profile';
 import { Organization } from './pages/settings/Organization';
 import { AuditLogs } from './pages/settings/AuditLogs';
+import { AuditNew } from './pages/AuditNew';
+import { AuditDetail } from './pages/AuditDetail';
+import { AuditEdit } from './pages/AuditEdit';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -78,13 +81,21 @@ function App() {
           {/* Audit creation requires audit_manager or org_admin role */}
           <Route path="/audits/new" element={
             <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
-              <div className="p-8">Create Audit Page (Coming Soon)</div>
+              <AuditNew />
             </ProtectedRoute>
           } />
 
-          <Route path="/audits/*" element={
+          {/* Audit detail view */}
+          <Route path="/audits/:id" element={
             <ProtectedRoute>
-              <Audits />
+              <AuditDetail />
+            </ProtectedRoute>
+          } />
+
+          {/* Audit edit requires audit_manager or org_admin role */}
+          <Route path="/audits/:id/edit" element={
+            <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
+              <AuditEdit />
             </ProtectedRoute>
           } />
 

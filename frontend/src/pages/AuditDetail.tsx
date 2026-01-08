@@ -1,0 +1,354 @@
+import { useState, useEffect } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+
+interface Audit {
+  id: string;
+  name: string;
+  description: string | null;
+  status: string;
+  overallScore: number | null;
+  certificationLevel: string | null;
+  isTrial: boolean;
+  createdAt: string;
+  updatedAt: string;
+  package: {
+    id: string;
+    name: string;
+    maxFrameworks: number;
+    maxAiSystemsPerAudit: number;
+    maxEvidenceFiles: number;
+  };
+  createdBy: {
+    fullName: string;
+    email: string;
+  };
+  frameworks: Array<{
+    framework: {
+      id: string;
+      name: string;
+    };
+    score: number | null;
+    complianceStatus: string;
+  }>;
+  aiSystems: Array<{
+    aiSystem: {
+      id: string;
+      name: string;
+      description: string;
+    };
+  }>;
+}
+
+const statusColors: Record<string, string> = {
+  draft: 'bg-gray-100 text-gray-700',
+  questionnaire_in_progress: 'bg-blue-100 text-blue-700',
+  evidence_pending: 'bg-yellow-100 text-yellow-700',
+  analysis_in_progress: 'bg-purple-100 text-purple-700',
+  review_pending: 'bg-orange-100 text-orange-700',
+  completed: 'bg-green-100 text-green-700',
+  archived: 'bg-gray-100 text-gray-500',
+};
+
+const statusLabels: Record<string, string> = {
+  draft: 'Draft',
+  questionnaire_in_progress: 'In Progress',
+  evidence_pending: 'Evidence Pending',
+  analysis_in_progress: 'Analyzing',
+  review_pending: 'Review Pending',
+  completed: 'Completed',
+  archived: 'Archived',
+};
+
+export function AuditDetail() {
+  const { id } = useParams<{ id: string }>();
+  const { user, token, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const [audit, setAudit] = useState<Audit | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  const canEditAudit = user?.role === 'org_admin' || user?.role === 'audit_manager';
+
+  useEffect(() => {
+    const fetchAudit = async () => {
+      try {
+        const response = await fetch(`http://localhost:3001/api/audits/${id}`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+
+        if (!response.ok) {
+          if (response.status === 404) {
+            throw new Error('Audit not found');
+          }
+          throw new Error('Failed to fetch audit');
+        }
+
+        const data = await response.json();
+        setAudit(data.audit);
+      } catch (err: any) {
+        setError(err.message || 'Failed to load audit');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (id) {
+      fetchAudit();
+    }
+  }, [id, token]);
+
+  const handleDelete = async () => {
+    if (!confirm('Are you sure you want to delete this audit? This action cannot be undone.')) {
+      return;
+    }
+
+    setDeleting(true);
+    try {
+      const response = await fetch(`http://localhost:3001/api/audits/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to delete audit');
+      }
+
+      navigate('/audits');
+    } catch (err: any) {
+      setError(err.message || 'Failed to delete audit');
+      setDeleting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
+          <p className="mt-4 text-gray-600">Loading audit...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !audit) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        {/* Header */}
+        <header className="bg-white shadow-sm border-b border-gray-200">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                <h1 className="text-xl font-bold text-primary">AuditAI</h1>
+              </div>
+              <div className="flex items-center gap-4">
+                <span className="text-sm text-gray-600">{user?.fullName}</span>
+                <button onClick={logout} className="text-sm font-medium text-gray-600 hover:text-gray-900">
+                  Sign out
+                </button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="bg-red-50 border border-red-200 rounded-lg p-8 text-center">
+            <h2 className="text-xl font-semibold text-red-700 mb-2">Error</h2>
+            <p className="text-red-600">{error || 'Audit not found'}</p>
+            <Link to="/audits" className="mt-4 inline-block text-primary hover:underline">
+              Back to Audits
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="bg-white shadow-sm border-b border-gray-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <h1 className="text-xl font-bold text-primary">AuditAI</h1>
+              <nav className="hidden md:flex items-center gap-6 ml-8">
+                <Link to="/dashboard" className="text-sm font-medium text-gray-600 hover:text-gray-900">Dashboard</Link>
+                <Link to="/audits" className="text-sm font-medium text-gray-900">Audits</Link>
+                <Link to="/ai-systems" className="text-sm font-medium text-gray-600 hover:text-gray-900">AI Systems</Link>
+                <Link to="/policies" className="text-sm font-medium text-gray-600 hover:text-gray-900">Policies</Link>
+                <Link to="/risks" className="text-sm font-medium text-gray-600 hover:text-gray-900">Risks</Link>
+                <Link to="/vendors" className="text-sm font-medium text-gray-600 hover:text-gray-900">Vendors</Link>
+              </nav>
+            </div>
+            <div className="flex items-center gap-4">
+              <span className="text-sm text-gray-600">{user?.fullName}</span>
+              <button onClick={logout} className="text-sm font-medium text-gray-600 hover:text-gray-900">
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Breadcrumb and Actions */}
+        <div className="mb-6 flex items-center justify-between">
+          <Link to="/audits" className="text-sm text-primary hover:underline flex items-center gap-1">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
+            Back to Audits
+          </Link>
+
+          {canEditAudit && (
+            <div className="flex items-center gap-3">
+              <Link
+                to={`/audits/${id}/edit`}
+                className="inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
+              >
+                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+                Edit
+              </Link>
+              <button
+                onClick={handleDelete}
+                disabled={deleting}
+                className="inline-flex items-center px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+              >
+                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                {deleting ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Audit Header */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
+          <div className="flex items-start justify-between">
+            <div>
+              <div className="flex items-center gap-3">
+                <h2 className="text-2xl font-bold text-gray-900">{audit.name}</h2>
+                <span className={`px-3 py-1 rounded-full text-sm font-medium ${statusColors[audit.status] || 'bg-gray-100 text-gray-700'}`}>
+                  {statusLabels[audit.status] || audit.status}
+                </span>
+                {audit.isTrial && (
+                  <span className="px-3 py-1 rounded-full text-sm font-medium bg-yellow-100 text-yellow-700">
+                    Trial
+                  </span>
+                )}
+              </div>
+              {audit.description && (
+                <p className="mt-2 text-gray-600">{audit.description}</p>
+              )}
+              <div className="mt-4 flex items-center gap-6 text-sm text-gray-500">
+                <span>Created by {audit.createdBy.fullName}</span>
+                <span>Package: {audit.package.name}</span>
+                <span>Created: {new Date(audit.createdAt).toLocaleDateString()}</span>
+              </div>
+            </div>
+
+            {audit.overallScore !== null && (
+              <div className="text-center">
+                <div className="text-4xl font-bold text-primary">{audit.overallScore}%</div>
+                <div className="text-sm text-gray-500">Overall Score</div>
+                {audit.certificationLevel && (
+                  <div className={`mt-2 px-3 py-1 rounded-full text-sm font-medium ${
+                    audit.certificationLevel === 'platinum' ? 'bg-amber-100 text-amber-700' :
+                    audit.certificationLevel === 'gold' ? 'bg-yellow-100 text-yellow-700' :
+                    audit.certificationLevel === 'silver' ? 'bg-gray-200 text-gray-700' :
+                    'bg-orange-100 text-orange-700'
+                  }`}>
+                    {audit.certificationLevel.charAt(0).toUpperCase() + audit.certificationLevel.slice(1)}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Content Grid */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* Frameworks */}
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Frameworks</h3>
+            {audit.frameworks.length === 0 ? (
+              <p className="text-gray-500 text-sm">No frameworks selected.</p>
+            ) : (
+              <ul className="space-y-3">
+                {audit.frameworks.map((f) => (
+                  <li key={f.framework.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                    <span className="font-medium text-gray-900">{f.framework.name}</span>
+                    <div className="flex items-center gap-3">
+                      {f.score !== null && (
+                        <span className="text-sm font-medium text-primary">{f.score}%</span>
+                      )}
+                      <span className={`px-2 py-1 rounded text-xs font-medium ${
+                        f.complianceStatus === 'compliant' ? 'bg-green-100 text-green-700' :
+                        f.complianceStatus === 'non_compliant' ? 'bg-red-100 text-red-700' :
+                        f.complianceStatus === 'partial' ? 'bg-yellow-100 text-yellow-700' :
+                        'bg-gray-100 text-gray-600'
+                      }`}>
+                        {f.complianceStatus === 'pending' ? 'Pending' :
+                         f.complianceStatus === 'compliant' ? 'Compliant' :
+                         f.complianceStatus === 'non_compliant' ? 'Non-Compliant' :
+                         'Partial'}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* AI Systems */}
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">AI Systems</h3>
+            {audit.aiSystems.length === 0 ? (
+              <p className="text-gray-500 text-sm">No AI systems selected.</p>
+            ) : (
+              <ul className="space-y-3">
+                {audit.aiSystems.map((s) => (
+                  <li key={s.aiSystem.id} className="p-3 bg-gray-50 rounded-lg">
+                    <div className="font-medium text-gray-900">{s.aiSystem.name}</div>
+                    {s.aiSystem.description && (
+                      <div className="text-sm text-gray-500 mt-1 line-clamp-2">{s.aiSystem.description}</div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        {/* Actions */}
+        {audit.status === 'draft' && canEditAudit && (
+          <div className="mt-8 bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Next Steps</h3>
+            <p className="text-gray-600 mb-4">
+              This audit is in draft status. You can start answering the questionnaire to begin the compliance assessment.
+            </p>
+            <button
+              className="inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
+            >
+              Start Questionnaire
+            </button>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default AuditDetail;
