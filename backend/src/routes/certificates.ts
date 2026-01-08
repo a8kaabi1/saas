@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../utils/prisma';
 import { authenticate, authorize } from '../middleware/auth';
+import puppeteer from 'puppeteer';
 
 // Roles that can issue/revoke certificates (audit_manager and org_admin only)
 const CERTIFICATE_MANAGER_ROLES = ['org_admin', 'audit_manager'] as const;
@@ -91,7 +92,6 @@ router.post('/', authorize(...CERTIFICATE_MANAGER_ROLES), async (req: Request, r
       overallScore,
       issueDate,
       expiryDate,
-      isTrial,
     } = req.body;
 
     if (!auditId || !certificationLevel) {
@@ -110,6 +110,13 @@ router.post('/', authorize(...CERTIFICATE_MANAGER_ROLES), async (req: Request, r
       return res.status(404).json({ message: 'Audit not found' });
     }
 
+    // Check if organization is on trial subscription
+    const subscription = await prisma.subscription.findUnique({
+      where: { organizationId: req.user!.organizationId },
+    });
+
+    const isTrialSubscription = subscription?.status === 'trial';
+
     // Generate certificate number
     const certificateNumber = `CERT-${Date.now()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 
@@ -124,12 +131,12 @@ router.post('/', authorize(...CERTIFICATE_MANAGER_ROLES), async (req: Request, r
         overallScore: overallScore || 0,
         issueDate: issueDate ? new Date(issueDate) : new Date(),
         expiryDate: expiryDate ? new Date(expiryDate) : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // Default 1 year
-        isTrial: isTrial || false,
+        isTrial: isTrialSubscription, // Automatically mark as trial if on trial subscription
         status: 'valid',
       },
     });
 
-    res.status(201).json({ certificate });
+    res.status(201).json({ certificate, isTrial: isTrialSubscription });
   } catch (error) {
     console.error('Create certificate error:', error);
     res.status(500).json({ message: 'Failed to create certificate' });
@@ -171,6 +178,212 @@ router.post('/:id/revoke', authorize(...CERTIFICATE_MANAGER_ROLES), async (req: 
   } catch (error) {
     console.error('Revoke certificate error:', error);
     res.status(500).json({ message: 'Failed to revoke certificate' });
+  }
+});
+
+// GET /api/certificates/:id/download - Download certificate as PDF
+router.get('/:id/download', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const certificate = await prisma.certificate.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+      include: {
+        audit: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        organization: {
+          select: {
+            name: true,
+          },
+        },
+      },
+    });
+
+    if (!certificate) {
+      return res.status(404).json({ message: 'Certificate not found' });
+    }
+
+    // Generate HTML for the certificate
+    const watermarkStyle = certificate.isTrial
+      ? `
+        <div style="
+          position: fixed;
+          top: 50%;
+          left: 50%;
+          transform: translate(-50%, -50%) rotate(-45deg);
+          font-size: 120px;
+          font-weight: bold;
+          color: rgba(255, 0, 0, 0.15);
+          z-index: 1000;
+          pointer-events: none;
+        ">TRIAL</div>
+      `
+      : '';
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <style>
+          body {
+            font-family: 'Georgia', serif;
+            margin: 0;
+            padding: 40px;
+            background: white;
+            position: relative;
+          }
+          .certificate {
+            border: 8px double #1a365d;
+            padding: 40px;
+            max-width: 800px;
+            margin: 0 auto;
+            text-align: center;
+            background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+            position: relative;
+          }
+          .header {
+            font-size: 36px;
+            color: #1a365d;
+            font-weight: bold;
+            margin-bottom: 10px;
+          }
+          .title {
+            font-size: 48px;
+            color: #2563eb;
+            font-weight: bold;
+            margin: 20px 0;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+          }
+          .certification-level {
+            font-size: 28px;
+            color: #059669;
+            font-weight: bold;
+            margin: 20px 0;
+          }
+          .organization {
+            font-size: 32px;
+            color: #1e293b;
+            font-weight: bold;
+            margin: 30px 0;
+          }
+          .details {
+            font-size: 16px;
+            color: #475569;
+            margin: 20px 0;
+            line-height: 1.8;
+          }
+          .certificate-number {
+            font-size: 14px;
+            color: #64748b;
+            margin-top: 30px;
+          }
+          .dates {
+            display: flex;
+            justify-content: space-around;
+            margin: 30px 0;
+            font-size: 14px;
+          }
+          .date-item {
+            text-align: center;
+          }
+          .date-label {
+            color: #64748b;
+          }
+          .date-value {
+            font-weight: bold;
+            color: #1e293b;
+          }
+          .score {
+            font-size: 48px;
+            font-weight: bold;
+            color: #059669;
+            margin: 20px 0;
+          }
+          .trial-notice {
+            background: #fef2f2;
+            border: 2px solid #ef4444;
+            color: #dc2626;
+            padding: 15px;
+            margin-top: 30px;
+            font-weight: bold;
+            font-size: 14px;
+          }
+        </style>
+      </head>
+      <body>
+        ${watermarkStyle}
+        <div class="certificate">
+          <div class="header">AuditAI</div>
+          <div class="title">Certificate of Compliance</div>
+          <div class="certification-level">${certificate.certificationLevel}</div>
+          <p>This is to certify that</p>
+          <div class="organization">${certificate.organization.name}</div>
+          <p>has successfully completed the AI compliance audit</p>
+          <p><strong>${certificate.audit.name}</strong></p>
+
+          ${certificate.overallScore ? `<div class="score">${certificate.overallScore}%</div>` : ''}
+
+          <div class="details">
+            ${certificate.frameworks ? `<p><strong>Frameworks:</strong> ${Array.isArray(certificate.frameworks) ? (certificate.frameworks as string[]).join(', ') : certificate.frameworks}</p>` : ''}
+            ${certificate.aiSystems ? `<p><strong>AI Systems:</strong> ${Array.isArray(certificate.aiSystems) ? (certificate.aiSystems as string[]).join(', ') : certificate.aiSystems}</p>` : ''}
+          </div>
+
+          <div class="dates">
+            <div class="date-item">
+              <div class="date-label">Issue Date</div>
+              <div class="date-value">${new Date(certificate.issueDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</div>
+            </div>
+            <div class="date-item">
+              <div class="date-label">Expiry Date</div>
+              <div class="date-value">${new Date(certificate.expiryDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</div>
+            </div>
+          </div>
+
+          <div class="certificate-number">Certificate No: ${certificate.certificateNumber}</div>
+
+          ${certificate.isTrial ? '<div class="trial-notice">This is a TRIAL certificate and is not valid for compliance purposes.</div>' : ''}
+        </div>
+      </body>
+      </html>
+    `;
+
+    // Generate PDF using puppeteer
+    const browser = await puppeteer.launch({
+      headless: true,
+      args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    });
+
+    const page = await browser.newPage();
+    await page.setContent(html, { waitUntil: 'networkidle0' });
+
+    const pdfBuffer = await page.pdf({
+      format: 'A4',
+      printBackground: true,
+      margin: {
+        top: '20px',
+        right: '20px',
+        bottom: '20px',
+        left: '20px',
+      },
+    });
+
+    await browser.close();
+
+    // Set headers for PDF download
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${certificate.certificateNumber}.pdf"`);
+    res.send(pdfBuffer);
+  } catch (error) {
+    console.error('Download certificate error:', error);
+    res.status(500).json({ message: 'Failed to generate certificate PDF' });
   }
 });
 
