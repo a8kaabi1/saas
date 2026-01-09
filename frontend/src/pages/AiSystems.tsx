@@ -33,6 +33,11 @@ interface ImportResult {
   };
 }
 
+interface Vendor {
+  id: string;
+  name: string;
+}
+
 // Roles that can create/edit/delete AI systems (everyone except viewer)
 const canModifyAiSystems = (role: string | undefined): boolean => {
   return role !== 'viewer';
@@ -61,6 +66,7 @@ export function AiSystems() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [aiSystems, setAiSystems] = useState<AiSystem[]>([]);
+  const [vendors, setVendors] = useState<Vendor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -79,6 +85,7 @@ export function AiSystems() {
     environment: 'cloud',
     riskTier: 'medium',
     isThirdParty: false,
+    vendorId: '',
   });
   const [creating, setCreating] = useState(false);
 
@@ -120,6 +127,7 @@ export function AiSystems() {
       environment: 'cloud',
       riskTier: 'medium',
       isThirdParty: false,
+      vendorId: '',
     });
     if (location.pathname === '/ai-systems/new') {
       navigate('/ai-systems');
@@ -160,6 +168,7 @@ export function AiSystems() {
 
   useEffect(() => {
     fetchAiSystems();
+    fetchVendors();
   }, [token]);
 
   const fetchAiSystems = async () => {
@@ -180,6 +189,25 @@ export function AiSystems() {
       setError(err.message || 'Failed to load AI systems');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchVendors = async () => {
+    try {
+      const response = await fetch('http://localhost:3001/api/vendors', {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        return; // Silently fail - vendors are optional
+      }
+
+      const data = await response.json();
+      setVendors(data.vendors || []);
+    } catch {
+      // Silently fail - vendors are optional
     }
   };
 
@@ -398,12 +426,35 @@ export function AiSystems() {
                   <input
                     type="checkbox"
                     checked={createForm.isThirdParty}
-                    onChange={(e) => setCreateForm({ ...createForm, isThirdParty: e.target.checked })}
+                    onChange={(e) => setCreateForm({ ...createForm, isThirdParty: e.target.checked, vendorId: '' })}
                     className="rounded border-gray-300 text-primary focus:ring-primary"
                   />
                   <span className="text-sm font-medium text-gray-700">Third-party AI system</span>
                 </label>
               </div>
+
+              {createForm.isThirdParty && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Vendor</label>
+                  <select
+                    value={createForm.vendorId}
+                    onChange={(e) => setCreateForm({ ...createForm, vendorId: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
+                  >
+                    <option value="">Select a vendor (optional)</option>
+                    {vendors.map((vendor) => (
+                      <option key={vendor.id} value={vendor.id}>
+                        {vendor.name}
+                      </option>
+                    ))}
+                  </select>
+                  {vendors.length === 0 && (
+                    <p className="mt-1 text-xs text-gray-500">
+                      No vendors available. <Link to="/vendors" className="text-primary hover:underline">Add a vendor</Link> first.
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="flex justify-end gap-3 pt-4">
                 <button
