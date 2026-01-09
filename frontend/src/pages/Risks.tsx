@@ -41,8 +41,17 @@ export function Risks() {
   });
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
 
   const canModify = canModifyRisks(user?.role);
+
+  // Filter risks based on category and status
+  const filteredRisks = risks.filter((risk) => {
+    const matchesCategory = categoryFilter === 'all' || risk.category === categoryFilter;
+    const matchesStatus = statusFilter === 'all' || risk.status === statusFilter;
+    return matchesCategory && matchesStatus;
+  });
 
   // Auto-open create modal when navigating to /risks/new
   useEffect(() => {
@@ -196,13 +205,48 @@ export function Risks() {
           </div>
         )}
 
+        {/* Filters */}
+        <div className="mb-6 flex gap-4 items-center">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium text-gray-700">Category:</span>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary text-sm"
+            >
+              <option value="all">All</option>
+              <option value="operational">Operational</option>
+              <option value="data_privacy">Data Privacy</option>
+              <option value="bias_fairness">Bias & Fairness</option>
+              <option value="security">Security</option>
+              <option value="legal">Legal</option>
+              <option value="reputational">Reputational</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium text-gray-700">Status:</span>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary text-sm"
+            >
+              <option value="all">All</option>
+              <option value="open">Open</option>
+              <option value="in_progress">In Progress</option>
+              <option value="mitigated">Mitigated</option>
+              <option value="accepted">Accepted</option>
+              <option value="closed">Closed</option>
+            </select>
+          </div>
+        </div>
+
         {/* Loading State */}
         {loading ? (
           <div className="text-center py-12">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
             <p className="mt-4 text-gray-600">Loading risks...</p>
           </div>
-        ) : risks.length > 0 ? (
+        ) : filteredRisks.length > 0 ? (
           /* Risks Table */
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
             <table className="min-w-full divide-y divide-gray-200">
@@ -219,7 +263,7 @@ export function Risks() {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {risks.map((risk, index) => (
+                {filteredRisks.map((risk, index) => (
                   <tr key={risk.id} className={`hover:bg-gray-100 ${index % 2 === 1 ? 'bg-gray-50' : ''}`}>
                     <td className="px-6 py-4">
                       <div className="text-sm font-medium text-gray-900">{risk.title}</div>
@@ -253,6 +297,23 @@ export function Risks() {
                 ))}
               </tbody>
             </table>
+          </div>
+        ) : risks.length > 0 ? (
+          /* No Matching Results */
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center">
+            <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <h3 className="mt-4 text-lg font-medium text-gray-900">No matching risks</h3>
+            <p className="mt-2 text-sm text-gray-600">
+              No risks match your current filters. Try adjusting the category or status filter.
+            </p>
+            <button
+              onClick={() => { setCategoryFilter('all'); setStatusFilter('all'); }}
+              className="mt-6 inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
+            >
+              Clear Filters
+            </button>
           </div>
         ) : (
           /* Empty State */
@@ -325,11 +386,11 @@ export function Risks() {
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
                     >
                       <option value="operational">Operational</option>
-                      <option value="financial">Financial</option>
-                      <option value="compliance">Compliance</option>
-                      <option value="strategic">Strategic</option>
+                      <option value="data_privacy">Data Privacy</option>
+                      <option value="bias_fairness">Bias & Fairness</option>
+                      <option value="security">Security</option>
+                      <option value="legal">Legal</option>
                       <option value="reputational">Reputational</option>
-                      <option value="technical">Technical</option>
                     </select>
                   </div>
 
