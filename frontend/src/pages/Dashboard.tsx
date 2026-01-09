@@ -85,6 +85,7 @@ interface RecentAudit {
 export function Dashboard() {
   const { user, logout, token } = useAuth();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [riskOverview, setRiskOverview] = useState<RiskOverview | null>(null);
@@ -308,6 +309,22 @@ export function Dashboard() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
+              {/* Mobile menu button */}
+              <button
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                className="md:hidden p-2 rounded-lg hover:bg-gray-100"
+                aria-label="Toggle menu"
+              >
+                {mobileMenuOpen ? (
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                ) : (
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
+                )}
+              </button>
               <h1 className="text-xl font-bold text-primary">AuditAI</h1>
               <nav className="hidden md:flex items-center gap-6 ml-8">
                 <Link to="/dashboard" className="text-sm font-medium text-gray-900">Dashboard</Link>
@@ -395,6 +412,72 @@ export function Dashboard() {
             </div>
           </div>
         </div>
+
+        {/* Mobile Navigation Menu */}
+        {mobileMenuOpen && (
+          <div className="md:hidden border-t border-gray-200 bg-white">
+            <nav className="px-4 py-3 space-y-2">
+              <Link
+                to="/dashboard"
+                className="block py-2 text-sm font-medium text-gray-900"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Dashboard
+              </Link>
+              <Link
+                to="/audits"
+                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Audits
+              </Link>
+              <Link
+                to="/ai-systems"
+                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                AI Systems
+              </Link>
+              <Link
+                to="/policies"
+                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Policies
+              </Link>
+              <Link
+                to="/risks"
+                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Risks
+              </Link>
+              <Link
+                to="/vendors"
+                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Vendors
+              </Link>
+              <Link
+                to="/reports"
+                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Reports
+              </Link>
+              <div className="border-t border-gray-100 pt-2 mt-2">
+                <Link
+                  to="/settings/profile"
+                  className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  Settings
+                </Link>
+              </div>
+            </nav>
+          </div>
+        )}
       </header>
 
       {/* Trial Expired Banner */}

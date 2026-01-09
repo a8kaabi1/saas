@@ -27,6 +27,37 @@ const canModifyRisks = (role: string | undefined): boolean => {
 // Valid filter values
 const VALID_CATEGORIES = ['all', 'operational', 'data_privacy', 'bias_fairness', 'security', 'legal', 'reputational'];
 const VALID_STATUSES = ['all', 'open', 'in_progress', 'mitigated', 'accepted', 'closed'];
+const VALID_DATE_FILTERS = ['all', 'today', 'this_week', 'this_month'];
+
+// Helper function to check if date falls within the filter
+const matchesDateFilter = (dateStr: string, filter: string): boolean => {
+  if (filter === 'all') return true;
+
+  const itemDate = new Date(dateStr);
+  const now = new Date();
+
+  // Reset time for accurate date comparisons
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const itemDay = new Date(itemDate.getFullYear(), itemDate.getMonth(), itemDate.getDate());
+
+  switch (filter) {
+    case 'today':
+      return itemDay.getTime() === today.getTime();
+    case 'this_week': {
+      // Get start of week (Sunday)
+      const startOfWeek = new Date(today);
+      startOfWeek.setDate(today.getDate() - today.getDay());
+      // Get end of week (Saturday)
+      const endOfWeek = new Date(startOfWeek);
+      endOfWeek.setDate(startOfWeek.getDate() + 6);
+      return itemDay >= startOfWeek && itemDay <= endOfWeek;
+    }
+    case 'this_month':
+      return itemDate.getFullYear() === now.getFullYear() && itemDate.getMonth() === now.getMonth();
+    default:
+      return true;
+  }
+};
 
 export function Risks() {
   const { user, logout, token } = useAuth();
@@ -60,13 +91,20 @@ export function Risks() {
     return urlStatus && VALID_STATUSES.includes(urlStatus) ? urlStatus : 'all';
   }, [searchParams]);
 
+  const getInitialDateFilter = useCallback(() => {
+    const urlDateFilter = searchParams.get('created');
+    return urlDateFilter && VALID_DATE_FILTERS.includes(urlDateFilter) ? urlDateFilter : 'all';
+  }, [searchParams]);
+
   const [categoryFilter, setCategoryFilter] = useState<string>(getInitialCategory);
   const [statusFilter, setStatusFilter] = useState<string>(getInitialStatus);
+  const [dateFilter, setDateFilter] = useState<string>(getInitialDateFilter);
 
   // Sync URL params with filter state on mount and when URL changes
   useEffect(() => {
     const urlCategory = searchParams.get('category');
     const urlStatus = searchParams.get('status');
+    const urlDateFilter = searchParams.get('created');
 
     if (urlCategory && VALID_CATEGORIES.includes(urlCategory) && urlCategory !== categoryFilter) {
       setCategoryFilter(urlCategory);
@@ -74,10 +112,13 @@ export function Risks() {
     if (urlStatus && VALID_STATUSES.includes(urlStatus) && urlStatus !== statusFilter) {
       setStatusFilter(urlStatus);
     }
+    if (urlDateFilter && VALID_DATE_FILTERS.includes(urlDateFilter) && urlDateFilter !== dateFilter) {
+      setDateFilter(urlDateFilter);
+    }
   }, [searchParams]);
 
   // Update URL when filters change
-  const updateFiltersInUrl = useCallback((category: string, status: string) => {
+  const updateFiltersInUrl = useCallback((category: string, status: string, created: string) => {
     const newParams = new URLSearchParams();
     if (category !== 'all') {
       newParams.set('category', category);
@@ -85,35 +126,46 @@ export function Risks() {
     if (status !== 'all') {
       newParams.set('status', status);
     }
+    if (created !== 'all') {
+      newParams.set('created', created);
+    }
     setSearchParams(newParams, { replace: true });
   }, [setSearchParams]);
 
   // Handler for category filter change
   const handleCategoryChange = (value: string) => {
     setCategoryFilter(value);
-    updateFiltersInUrl(value, statusFilter);
+    updateFiltersInUrl(value, statusFilter, dateFilter);
   };
 
   // Handler for status filter change
   const handleStatusChange = (value: string) => {
     setStatusFilter(value);
-    updateFiltersInUrl(categoryFilter, value);
+    updateFiltersInUrl(categoryFilter, value, dateFilter);
+  };
+
+  // Handler for date filter change
+  const handleDateFilterChange = (value: string) => {
+    setDateFilter(value);
+    updateFiltersInUrl(categoryFilter, statusFilter, value);
   };
 
   // Handler for clearing all filters
   const handleClearFilters = () => {
     setCategoryFilter('all');
     setStatusFilter('all');
+    setDateFilter('all');
     setSearchParams({}, { replace: true });
   };
 
   const canModify = canModifyRisks(user?.role);
 
-  // Filter risks based on category and status
+  // Filter risks based on category, status, and date
   const filteredRisks = risks.filter((risk) => {
     const matchesCategory = categoryFilter === 'all' || risk.category === categoryFilter;
     const matchesStatus = statusFilter === 'all' || risk.status === statusFilter;
-    return matchesCategory && matchesStatus;
+    const matchesDate = matchesDateFilter(risk.createdAt, dateFilter);
+    return matchesCategory && matchesStatus && matchesDate;
   });
 
   // Auto-open create modal when navigating to /risks/new
@@ -312,6 +364,28 @@ export function Risks() {
               <option value="closed">Closed</option>
             </select>
           </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="date-filter" className="text-sm font-medium text-gray-700">Created:</label>
+            <select
+              id="date-filter"
+              value={dateFilter}
+              onChange={(e) => handleDateFilterChange(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary text-sm"
+            >
+              <option value="all">All Time</option>
+              <option value="today">Today</option>
+              <option value="this_week">This Week</option>
+              <option value="this_month">This Month</option>
+            </select>
+          </div>
+          {(categoryFilter !== 'all' || statusFilter !== 'all' || dateFilter !== 'all') && (
+            <button
+              onClick={handleClearFilters}
+              className="text-sm text-gray-500 hover:text-gray-700 underline"
+            >
+              Clear All
+            </button>
+          )}
         </div>
 
         {/* Loading State */}

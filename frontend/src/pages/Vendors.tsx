@@ -81,6 +81,16 @@ export function Vendors() {
     e.preventDefault();
     setError(null);
 
+    // Validate date range - end date must be after start date
+    if (createForm.contractStartDate && createForm.contractEndDate) {
+      const startDate = new Date(createForm.contractStartDate);
+      const endDate = new Date(createForm.contractEndDate);
+      if (endDate < startDate) {
+        setError('Contract end date must be after the start date');
+        return;
+      }
+    }
+
     try {
       const response = await fetch('http://localhost:3001/api/vendors', {
         method: 'POST',
@@ -410,8 +420,18 @@ export function Vendors() {
                       type="date"
                       value={createForm.contractEndDate}
                       onChange={(e) => setCreateForm({ ...createForm, contractEndDate: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
+                      min={createForm.contractStartDate || undefined}
+                      className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-primary focus:border-primary ${
+                        createForm.contractStartDate && createForm.contractEndDate &&
+                        new Date(createForm.contractEndDate) < new Date(createForm.contractStartDate)
+                          ? 'border-red-500 bg-red-50'
+                          : 'border-gray-300'
+                      }`}
                     />
+                    {createForm.contractStartDate && createForm.contractEndDate &&
+                     new Date(createForm.contractEndDate) < new Date(createForm.contractStartDate) && (
+                      <p className="text-xs text-red-600 mt-1">End date must be after start date</p>
+                    )}
                   </div>
                 </div>
 

@@ -58,10 +58,37 @@ router.get('/', async (req: Request, res: Response) => {
 // GET /api/ai-systems/export - Export AI systems to CSV (must be before /:id route)
 router.get('/export', async (req: Request, res: Response) => {
   try {
+    // Parse filter parameters
+    const { search, riskTier, stage } = req.query;
+
+    // Build where clause with filters
+    const whereClause: any = {
+      organizationId: req.user!.organizationId,
+    };
+
+    // Apply risk tier filter
+    if (riskTier && riskTier !== 'all') {
+      whereClause.riskTier = riskTier;
+    }
+
+    // Apply deployment stage filter
+    if (stage && stage !== 'all') {
+      whereClause.deploymentStage = stage;
+    }
+
+    // Apply search filter
+    if (search && typeof search === 'string' && search.trim()) {
+      const searchTerm = search.trim();
+      whereClause.OR = [
+        { name: { contains: searchTerm, mode: 'insensitive' } },
+        { description: { contains: searchTerm, mode: 'insensitive' } },
+        { systemOwner: { contains: searchTerm, mode: 'insensitive' } },
+        { businessUnit: { contains: searchTerm, mode: 'insensitive' } },
+      ];
+    }
+
     const aiSystems = await prisma.aiSystem.findMany({
-      where: {
-        organizationId: req.user!.organizationId,
-      },
+      where: whereClause,
       orderBy: {
         name: 'asc',
       },

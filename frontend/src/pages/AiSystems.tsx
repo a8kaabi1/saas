@@ -63,6 +63,12 @@ const deploymentStageLabels: Record<string, string> = {
 const VALID_RISK_TIERS = ['all', 'low', 'medium', 'high', 'critical'];
 const VALID_DEPLOYMENT_STAGES = ['all', 'research', 'development', 'pilot', 'production', 'deprecated'];
 
+// Validation constants
+const VALIDATION = {
+  name: { min: 2, max: 100 },
+  description: { max: 1000 },
+};
+
 export function AiSystems() {
   const { user, token, logout } = useAuth();
   const location = useLocation();
@@ -75,7 +81,35 @@ export function AiSystems() {
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+
+  // Toast notification system - supports multiple stacked notifications
+  interface Toast {
+    id: number;
+    message: string;
+    type: 'success' | 'error';
+    createdAt: number;
+  }
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastIdRef = useRef(0);
+
+  // Helper function to add a toast notification
+  const addToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
+    const id = ++toastIdRef.current;
+    setToasts(prev => [...prev, { id, message, type, createdAt: Date.now() }]);
+  }, []);
+
+  // Helper function to remove a toast
+  const removeToast = useCallback((id: number) => {
+    setToasts(prev => prev.filter(t => t.id !== id));
+  }, []);
+
+  // Backward compatibility - keep setSuccess for existing code
+  const setSuccess = useCallback((message: string) => {
+    if (message) {
+      addToast(message, 'success');
+    }
+  }, [addToast]);
+
   const [deleting, setDeleting] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<AiSystem | null>(null);
 
@@ -83,6 +117,18 @@ export function AiSystems() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  // Auto-dismiss toasts after 5 seconds (oldest first)
+  useEffect(() => {
+    if (toasts.length > 0) {
+      const timers = toasts.map(toast => {
+        const elapsed = Date.now() - toast.createdAt;
+        const remaining = Math.max(5000 - elapsed, 0);
+        return setTimeout(() => removeToast(toast.id), remaining);
+      });
+      return () => timers.forEach(timer => clearTimeout(timer));
+    }
+  }, [toasts, removeToast]);
 
   // Initialize filters from URL parameters
   const getInitialSearch = useCallback(() => {
@@ -204,6 +250,7 @@ export function AiSystems() {
   };
   const [createForm, setCreateForm] = useState(initialFormState);
   const [creating, setCreating] = useState(false);
+  const [formErrors, setFormErrors] = useState<{ name?: string; description?: string }>({});
 
   // Track if form has unsaved changes (is dirty)
   const hasUnsavedChanges = useMemo(() => {
@@ -320,14 +367,41 @@ export function AiSystems() {
     setShowCreateModal(false);
     setShowUnsavedChangesDialog(false);
     setCreateForm(initialFormState);
+    setFormErrors({});
     if (location.pathname === '/ai-systems/new') {
       navigate('/ai-systems');
     }
   };
 
+  // Validate form fields
+  const validateForm = (): boolean => {
+    const errors: { name?: string; description?: string } = {};
+
+    // Name validation
+    if (createForm.name.trim().length < VALIDATION.name.min) {
+      errors.name = `Name must be at least ${VALIDATION.name.min} characters`;
+    } else if (createForm.name.length > VALIDATION.name.max) {
+      errors.name = `Name cannot exceed ${VALIDATION.name.max} characters`;
+    }
+
+    // Description validation (optional but has max length)
+    if (createForm.description && createForm.description.length > VALIDATION.description.max) {
+      errors.description = `Description cannot exceed ${VALIDATION.description.max} characters`;
+    }
+
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
   // Handle create AI system
   const handleCreateAiSystem = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Validate form before submission
+    if (!validateForm()) {
+      return;
+    }
+
     setCreating(true);
     setError('');
 
@@ -534,7 +608,22 @@ export function AiSystems() {
 
   const handleExport = async () => {
     try {
-      const response = await fetch('http://localhost:3001/api/ai-systems/export', {
+      // Build query params for filtered export
+      const params = new URLSearchParams();
+      if (searchQuery) {
+        params.set('search', searchQuery);
+      }
+      if (riskTierFilter !== 'all') {
+        params.set('riskTier', riskTierFilter);
+      }
+      if (deploymentStageFilter !== 'all') {
+        params.set('stage', deploymentStageFilter);
+      }
+
+      const queryString = params.toString();
+      const url = `http://localhost:3001/api/ai-systems/export${queryString ? `?${queryString}` : ''}`;
+
+      const response = await fetch(url, {
         headers: {
           'Authorization': `Bearer ${token}`,
         },
@@ -545,14 +634,21 @@ export function AiSystems() {
       }
 
       const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
+      const downloadUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url;
+      a.href = downloadUrl;
       a.download = 'ai-systems-export.csv';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      URL.revokeObjectURL(downloadUrl);
+
+      // Show success notification if filters are applied
+      if (searchQuery || riskTierFilter !== 'all' || deploymentStageFilter !== 'all') {
+        addToast(`Exported ${filteredAndSortedSystems.length} filtered AI systems`, 'success');
+      } else {
+        addToast(`Exported ${aiSystems.length} AI systems`, 'success');
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to export AI systems');
     }
@@ -693,22 +789,47 @@ export function AiSystems() {
                 <input
                   type="text"
                   required
+                  minLength={VALIDATION.name.min}
+                  maxLength={VALIDATION.name.max}
                   value={createForm.name}
-                  onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
+                  onChange={(e) => {
+                    setCreateForm({ ...createForm, name: e.target.value });
+                    if (formErrors.name) setFormErrors({ ...formErrors, name: undefined });
+                  }}
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-primary focus:border-primary ${
+                    formErrors.name ? 'border-red-500' : 'border-gray-300'
+                  }`}
                   placeholder="Enter AI system name"
                 />
+                {formErrors.name && (
+                  <p className="mt-1 text-sm text-red-600">{formErrors.name}</p>
+                )}
+                <p className="mt-1 text-xs text-gray-500">
+                  {createForm.name.length}/{VALIDATION.name.max} characters (min {VALIDATION.name.min})
+                </p>
               </div>
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
                 <textarea
                   value={createForm.description}
-                  onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
+                  maxLength={VALIDATION.description.max}
+                  onChange={(e) => {
+                    setCreateForm({ ...createForm, description: e.target.value });
+                    if (formErrors.description) setFormErrors({ ...formErrors, description: undefined });
+                  }}
                   rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-primary focus:border-primary ${
+                    formErrors.description ? 'border-red-500' : 'border-gray-300'
+                  }`}
                   placeholder="Describe this AI system..."
                 />
+                {formErrors.description && (
+                  <p className="mt-1 text-sm text-red-600">{formErrors.description}</p>
+                )}
+                <p className="mt-1 text-xs text-gray-500">
+                  {createForm.description.length}/{VALIDATION.description.max} characters
+                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -1060,12 +1181,31 @@ export function AiSystems() {
           </div>
         )}
 
-        {success && (
-          <div className="mb-6 bg-green-50 border border-green-200 rounded-lg p-4 text-green-700">
-            {success}
-            <button onClick={() => setSuccess('')} className="ml-4 text-green-500 hover:text-green-700">
-              Dismiss
-            </button>
+        {/* Toast notification stack - supports multiple stacked notifications */}
+        {toasts.length > 0 && (
+          <div className="mb-6 space-y-2">
+            {toasts.map((toast) => (
+              <div
+                key={toast.id}
+                className={`flex items-center justify-between rounded-lg p-4 ${
+                  toast.type === 'success'
+                    ? 'bg-green-50 border border-green-200 text-green-700'
+                    : 'bg-red-50 border border-red-200 text-red-700'
+                }`}
+              >
+                <span>{toast.message}</span>
+                <button
+                  onClick={() => removeToast(toast.id)}
+                  className={`ml-4 ${
+                    toast.type === 'success'
+                      ? 'text-green-500 hover:text-green-700'
+                      : 'text-red-500 hover:text-red-700'
+                  }`}
+                >
+                  Dismiss
+                </button>
+              </div>
+            ))}
           </div>
         )}
 

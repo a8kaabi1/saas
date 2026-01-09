@@ -1,3 +1,4 @@
 name,description,systemOwner,businessUnit,deploymentStage,environment,isThirdParty,vendorName,modelProvider,modelVersion,dataSourcesDescription,dataSensitivity,riskTier,euAiActCategory,impactDomain,lifecycleStatus,startDate
 High Risk AI System,,,,research,cloud,false,,,,,internal,high,minimal,,active,
+Imported AI System,Test imported system,Import Owner,Engineering,research,cloud,false,,,,,public,low,minimal,,active,
 Mobile Test AI System,,,,research,cloud,false,,,,,internal,medium,minimal,,active,
