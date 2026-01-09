@@ -11,6 +11,7 @@ export function Profile() {
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,6 +76,43 @@ export function Profile() {
       return;
     }
     setShowEmailModal(true);
+  };
+
+  const handleExportData = async () => {
+    setIsExporting(true);
+    setMessage(null);
+
+    try {
+      const response = await fetch('http://localhost:3001/api/users/export-data', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to export data');
+      }
+
+      // Create and download JSON file
+      const blob = new Blob([JSON.stringify(data.export, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `auditai-data-export-${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      setMessage({ type: 'success', text: 'Data export downloaded successfully' });
+    } catch (error: any) {
+      setMessage({ type: 'error', text: error.message || 'Failed to export data' });
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -276,7 +314,7 @@ export function Profile() {
             </div>
 
             {/* Change Password */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Change Password</h3>
               <p className="text-sm text-gray-600 mb-4">
                 Use the forgot password flow to change your password.
@@ -287,6 +325,22 @@ export function Profile() {
               >
                 Reset Password
               </Link>
+            </div>
+
+            {/* Data Export (PDPL Compliance) */}
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Data Export</h3>
+              <p className="text-sm text-gray-600 mb-4">
+                Export a copy of your personal data in compliance with data protection regulations (PDPL/GDPR).
+                The export includes your profile information, activity logs, and created content.
+              </p>
+              <button
+                onClick={handleExportData}
+                disabled={isExporting}
+                className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isExporting ? 'Generating Export...' : 'Export My Data'}
+              </button>
             </div>
           </div>
         </div>

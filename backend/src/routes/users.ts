@@ -425,4 +425,141 @@ router.post('/change-email', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/users/export-data - Export user data (PDPL compliance)
+router.post('/export-data', async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const organizationId = req.user!.organizationId;
+
+    // Gather all user data
+    const userData = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        role: true,
+        avatarUrl: true,
+        emailVerified: true,
+        createdAt: true,
+        updatedAt: true,
+        lastLoginAt: true,
+        notificationPreferences: true,
+        organization: {
+          select: {
+            id: true,
+            name: true,
+            industry: true,
+            country: true,
+          },
+        },
+      },
+    });
+
+    // Get audit logs related to the user
+    const auditLogs = await prisma.auditLog.findMany({
+      where: {
+        userId,
+      },
+      select: {
+        action: true,
+        resourceType: true,
+        resourceId: true,
+        details: true,
+        ipAddress: true,
+        createdAt: true,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+      take: 100, // Limit to last 100 entries
+    });
+
+    // Get user's sessions
+    const sessions = await prisma.userSession.findMany({
+      where: {
+        userId,
+      },
+      select: {
+        ipAddress: true,
+        userAgent: true,
+        createdAt: true,
+        expiresAt: true,
+      },
+    });
+
+    // Get risks owned by user
+    const risksOwned = await prisma.risk.findMany({
+      where: {
+        ownerId: userId,
+      },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        createdAt: true,
+      },
+      take: 100,
+    });
+
+    // Get audits created by user
+    const audits = await prisma.audit.findMany({
+      where: {
+        createdById: userId,
+      },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        createdAt: true,
+      },
+      take: 100,
+    });
+
+    const exportData = {
+      exportDate: new Date().toISOString(),
+      dataSubject: {
+        ...userData,
+      },
+      activityLog: auditLogs,
+      sessions: sessions.map(s => ({
+        ...s,
+        // Mask IP address partially
+        ipAddress: s.ipAddress ? s.ipAddress.replace(/\.\d+$/, '.xxx') : null,
+      })),
+      createdContent: {
+        risks: risksOwned,
+        audits,
+      },
+      dataRetentionInfo: {
+        description: 'Your data is retained for the duration of your account. You can request account deletion at any time.',
+        legalBasis: 'Contract performance and legitimate business interest',
+        dataController: 'AuditAI',
+      },
+    };
+
+    // Log the export action
+    await prisma.auditLog.create({
+      data: {
+        organizationId,
+        userId,
+        action: 'data_export',
+        resourceType: 'user',
+        resourceId: userId,
+        details: { exportDate: new Date().toISOString() },
+        ipAddress: req.ip || 'unknown',
+        userAgent: req.get('user-agent') || null,
+      },
+    });
+
+    res.json({
+      message: 'Data export generated successfully',
+      export: exportData,
+    });
+  } catch (error) {
+    console.error('Data export error:', error);
+    res.status(500).json({ message: 'Failed to generate data export' });
+  }
+});
+
 export default router;
