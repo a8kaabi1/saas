@@ -468,6 +468,8 @@ model AuditResponse {
   auditId          String   @map("audit_id")
   questionId       String   @map("question_id")
   responseValue    Json     @map("response_value")
+  skipped          Boolean  @default(false)
+  skipReason       String?  @map("skip_reason")
   aiScore          Decimal? @map("ai_score")
   aiFeedback       String?  @map("ai_feedback")
   aiRecommendations Json?   @map("ai_recommendations")

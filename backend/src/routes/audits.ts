@@ -559,16 +559,25 @@ router.get('/:id/questions', async (req: Request, res: Response): Promise<void> 
     );
 
     // Add response status to each question
-    const questionsWithStatus = questions.map(q => ({
-      ...q,
-      response: responseMap.get(q.id) || null,
-      answered: responseMap.has(q.id),
-    }));
+    const questionsWithStatus = questions.map(q => {
+      const response = responseMap.get(q.id);
+      return {
+        ...q,
+        response: response || null,
+        answered: response ? !response.skipped : false,
+        skipped: response?.skipped || false,
+      };
+    });
+
+    // Count answered (non-skipped) and skipped questions
+    const answeredCount = audit.responses.filter(r => !r.skipped).length;
+    const skippedCount = audit.responses.filter(r => r.skipped).length;
 
     res.json({
       questions: questionsWithStatus,
       totalQuestions: questions.length,
-      answeredQuestions: audit.responses.length,
+      answeredQuestions: answeredCount,
+      skippedQuestions: skippedCount,
     });
   } catch (error) {
     console.error('Get audit questions error:', error);
@@ -781,6 +790,227 @@ router.get('/:id/responses', async (req: Request, res: Response): Promise<void> 
   } catch (error) {
     console.error('Get audit responses error:', error);
     res.status(500).json({ message: 'Failed to get responses' });
+  }
+});
+
+// POST /api/audits/:id/skip - Skip a question
+router.post('/:id/skip', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { questionId, skipReason } = req.body;
+
+    if (!questionId) {
+      res.status(400).json({ message: 'Question ID is required' });
+      return;
+    }
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    // Verify the question exists and belongs to a framework in this audit
+    const question = await prisma.question.findFirst({
+      where: { id: questionId },
+      include: {
+        control: {
+          include: {
+            framework: true,
+          },
+        },
+      },
+    });
+
+    if (!question) {
+      res.status(404).json({ message: 'Question not found' });
+      return;
+    }
+
+    // Verify the question's framework is linked to this audit
+    const auditFramework = await prisma.auditFramework.findFirst({
+      where: {
+        auditId: id,
+        frameworkId: question.control.framework.id,
+      },
+    });
+
+    if (!auditFramework) {
+      res.status(400).json({ message: 'Question does not belong to this audit\'s frameworks' });
+      return;
+    }
+
+    // Check if response already exists (upsert)
+    const existingResponse = await prisma.auditResponse.findFirst({
+      where: {
+        auditId: id,
+        questionId,
+      },
+    });
+
+    let response;
+    if (existingResponse) {
+      response = await prisma.auditResponse.update({
+        where: { id: existingResponse.id },
+        data: {
+          skipped: true,
+          skipReason: skipReason || null,
+          responseValue: { skipped: true },
+          answeredAt: new Date(),
+        },
+        include: {
+          question: true,
+        },
+      });
+    } else {
+      response = await prisma.auditResponse.create({
+        data: {
+          auditId: id,
+          questionId,
+          skipped: true,
+          skipReason: skipReason || null,
+          responseValue: { skipped: true },
+          answeredById: req.user!.id,
+          answeredAt: new Date(),
+        },
+        include: {
+          question: true,
+        },
+      });
+    }
+
+    // Update audit status if needed
+    if (audit.status === 'draft') {
+      await prisma.audit.update({
+        where: { id },
+        data: { status: 'questionnaire_in_progress' },
+      });
+    }
+
+    res.status(existingResponse ? 200 : 201).json({
+      response,
+      message: existingResponse ? 'Question skip status updated' : 'Question skipped',
+    });
+  } catch (error) {
+    console.error('Skip question error:', error);
+    res.status(500).json({ message: 'Failed to skip question' });
+  }
+});
+
+// GET /api/audits/:id/skipped - Get all skipped questions for an audit
+router.get('/:id/skipped', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    const skippedResponses = await prisma.auditResponse.findMany({
+      where: {
+        auditId: id,
+        skipped: true,
+      },
+      include: {
+        question: {
+          include: {
+            control: {
+              include: {
+                framework: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        answeredBy: {
+          select: {
+            id: true,
+            fullName: true,
+          },
+        },
+      },
+      orderBy: {
+        answeredAt: 'desc',
+      },
+    });
+
+    res.json({
+      skippedQuestions: skippedResponses,
+      count: skippedResponses.length,
+    });
+  } catch (error) {
+    console.error('Get skipped questions error:', error);
+    res.status(500).json({ message: 'Failed to get skipped questions' });
+  }
+});
+
+// POST /api/audits/:id/unskip - Unskip a question (mark it as pending again)
+router.post('/:id/unskip', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { questionId } = req.body;
+
+    if (!questionId) {
+      res.status(400).json({ message: 'Question ID is required' });
+      return;
+    }
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    // Find and delete the skipped response
+    const existingResponse = await prisma.auditResponse.findFirst({
+      where: {
+        auditId: id,
+        questionId,
+        skipped: true,
+      },
+    });
+
+    if (!existingResponse) {
+      res.status(404).json({ message: 'Skipped question not found' });
+      return;
+    }
+
+    // Delete the response so it shows as unanswered
+    await prisma.auditResponse.delete({
+      where: { id: existingResponse.id },
+    });
+
+    res.json({ message: 'Question unskipped successfully' });
+  } catch (error) {
+    console.error('Unskip question error:', error);
+    res.status(500).json({ message: 'Failed to unskip question' });
   }
 });
 
