@@ -98,7 +98,8 @@ export function AiSystems() {
       system.systemOwner?.toLowerCase().includes(query) ||
       system.businessUnit?.toLowerCase().includes(query) ||
       system.riskTier.toLowerCase().includes(query) ||
-      system.deploymentStage.toLowerCase().includes(query)
+      system.deploymentStage.toLowerCase().includes(query) ||
+      system.lifecycleStatus.toLowerCase().includes(query)
     );
   });
 
