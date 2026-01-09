@@ -1,5 +1,5 @@
-import { Router, Request, Response } from 'express';
-import multer from 'multer';
+import { Router, Request, Response, NextFunction } from 'express';
+import multer, { MulterError } from 'multer';
 import path from 'path';
 import fs from 'fs';
 import prisma from '../utils/prisma';
@@ -48,6 +48,23 @@ const upload = multer({
 
 // Non-viewer roles that can modify vendors
 const NON_VIEWER_ROLES = ['org_admin', 'audit_manager', 'contributor', 'risk_vendor_manager'] as const;
+
+// Wrapper to handle multer errors with clear messages
+const handleUpload = (req: Request, res: Response, next: NextFunction) => {
+  upload.single('file')(req, res, (err: any) => {
+    if (err) {
+      if (err instanceof MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return res.status(400).json({ message: 'File too large. Maximum size is 10MB.' });
+        }
+        return res.status(400).json({ message: `Upload error: ${err.message}` });
+      }
+      // Custom error from fileFilter
+      return res.status(400).json({ message: err.message });
+    }
+    next();
+  });
+};
 
 const router = Router();
 
@@ -597,7 +614,7 @@ router.get('/:id/evidence', async (req: Request, res: Response): Promise<void> =
 });
 
 // POST /api/vendors/:id/evidence - Upload evidence file for a vendor
-router.post('/:id/evidence', authorize(...NON_VIEWER_ROLES), upload.single('file'), async (req: Request, res: Response): Promise<void> => {
+router.post('/:id/evidence', authorize(...NON_VIEWER_ROLES), handleUpload, async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { description } = req.body;
