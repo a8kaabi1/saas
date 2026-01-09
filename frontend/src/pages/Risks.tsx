@@ -206,9 +206,9 @@ export function Risks() {
           /* Risks Table */
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
             <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
+              <thead className="bg-gray-50 sticky top-0 z-10">
                 <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Risk</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider bg-gray-50">Risk</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Score</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
@@ -219,8 +219,8 @@ export function Risks() {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {risks.map((risk) => (
-                  <tr key={risk.id} className="hover:bg-gray-50">
+                {risks.map((risk, index) => (
+                  <tr key={risk.id} className={`hover:bg-gray-100 ${index % 2 === 1 ? 'bg-gray-50' : ''}`}>
                     <td className="px-6 py-4">
                       <div className="text-sm font-medium text-gray-900">{risk.title}</div>
                       <div className="text-sm text-gray-500 truncate max-w-md">{risk.description}</div>

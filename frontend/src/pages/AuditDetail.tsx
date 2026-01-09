@@ -93,6 +93,16 @@ export function AuditDetail() {
   const [downloadingCertificate, setDownloadingCertificate] = useState(false);
   const [generatingCertificate, setGeneratingCertificate] = useState(false);
 
+  // Analysis status state
+  const [analysisStatus, setAnalysisStatus] = useState<{
+    status: string;
+    progress: number;
+    errorMessage?: string;
+    canRetry?: boolean;
+    jobId?: string;
+  } | null>(null);
+  const [retrying, setRetrying] = useState(false);
+
   const canEditAudit = user?.role === 'org_admin' || user?.role === 'audit_manager';
 
   useEffect(() => {
@@ -150,6 +160,110 @@ export function AuditDetail() {
 
     fetchCertificate();
   }, [audit, token]);
+
+  // Fetch analysis status for audits in progress or with failed analysis
+  useEffect(() => {
+    const fetchAnalysisStatus = async () => {
+      if (!audit) return;
+      // Only fetch for relevant statuses
+      if (!['analysis_in_progress', 'review_pending', 'questionnaire_in_progress', 'evidence_pending'].includes(audit.status)) return;
+
+      try {
+        const response = await fetch(`http://localhost:3001/api/audits/${audit.id}/analysis/status`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          setAnalysisStatus(data);
+        }
+      } catch (err) {
+        console.error('Failed to fetch analysis status:', err);
+      }
+    };
+
+    fetchAnalysisStatus();
+
+    // Poll for status updates while analysis is in progress
+    let interval: NodeJS.Timeout | null = null;
+    if (audit?.status === 'analysis_in_progress') {
+      interval = setInterval(async () => {
+        try {
+          const response = await fetch(`http://localhost:3001/api/audits/${audit.id}/analysis/status`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+            },
+          });
+
+          if (response.ok) {
+            const data = await response.json();
+            setAnalysisStatus(data);
+
+            // If analysis completed or failed, refresh the audit data
+            if (data.status === 'completed' || data.status === 'failed') {
+              // Refresh audit data
+              const auditResponse = await fetch(`http://localhost:3001/api/audits/${id}`, {
+                headers: {
+                  'Authorization': `Bearer ${token}`,
+                },
+              });
+              if (auditResponse.ok) {
+                const auditData = await auditResponse.json();
+                setAudit(auditData.audit);
+              }
+              if (interval) clearInterval(interval);
+            }
+          }
+        } catch (err) {
+          console.error('Failed to poll analysis status:', err);
+        }
+      }, 2000); // Poll every 2 seconds
+    }
+
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [audit?.id, audit?.status, token, id]);
+
+  // Handle retry analysis
+  const handleRetryAnalysis = async () => {
+    if (!audit) return;
+
+    setRetrying(true);
+    setError('');
+
+    try {
+      const response = await fetch(`http://localhost:3001/api/audits/${audit.id}/analyze/retry`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.message || 'Failed to retry analysis');
+      }
+
+      const data = await response.json();
+      setAnalysisStatus({
+        status: 'processing',
+        progress: 0,
+        jobId: data.jobId,
+      });
+
+      // Update audit status locally
+      setAudit((prev) => prev ? { ...prev, status: 'analysis_in_progress' } : null);
+
+    } catch (err: any) {
+      setError(err.message || 'Failed to retry analysis');
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   const handleDelete = async () => {
     if (!confirm('Are you sure you want to delete this audit? This action cannot be undone.')) {
@@ -465,6 +579,89 @@ export function AuditDetail() {
             )}
           </div>
         </div>
+
+        {/* Analysis Status Section */}
+        {(audit.status === 'analysis_in_progress' || (analysisStatus && analysisStatus.status === 'failed')) && (
+          <div className={`mb-6 rounded-lg shadow-sm border p-6 ${
+            analysisStatus?.status === 'failed'
+              ? 'bg-red-50 border-red-200'
+              : 'bg-blue-50 border-blue-200'
+          }`}>
+            <div className="flex items-start justify-between">
+              <div className="flex-1">
+                <div className="flex items-center gap-3">
+                  {analysisStatus?.status === 'failed' ? (
+                    <svg className="w-6 h-6 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                  ) : analysisStatus?.status === 'processing' ? (
+                    <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                  ) : (
+                    <svg className="w-6 h-6 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                    </svg>
+                  )}
+                  <h3 className={`text-lg font-semibold ${
+                    analysisStatus?.status === 'failed' ? 'text-red-700' : 'text-blue-700'
+                  }`}>
+                    {analysisStatus?.status === 'failed'
+                      ? 'Analysis Failed'
+                      : 'Analyzing Audit'}
+                  </h3>
+                </div>
+
+                {analysisStatus?.status === 'failed' && analysisStatus.errorMessage && (
+                  <p className="mt-2 text-sm text-red-600">
+                    Error: {analysisStatus.errorMessage}
+                  </p>
+                )}
+
+                {analysisStatus?.status === 'processing' && (
+                  <>
+                    <p className="mt-2 text-sm text-blue-600">
+                      AI is analyzing your responses and generating compliance scores...
+                    </p>
+                    {/* Progress bar */}
+                    <div className="mt-4">
+                      <div className="flex items-center justify-between text-sm mb-1">
+                        <span className="text-blue-700">Progress</span>
+                        <span className="text-blue-700 font-medium">{analysisStatus.progress}%</span>
+                      </div>
+                      <div className="w-full bg-blue-200 rounded-full h-2.5">
+                        <div
+                          className="bg-blue-600 h-2.5 rounded-full transition-all duration-500"
+                          style={{ width: `${analysisStatus.progress}%` }}
+                        ></div>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {analysisStatus?.status === 'failed' && analysisStatus.canRetry && (
+                <button
+                  onClick={handleRetryAnalysis}
+                  disabled={retrying}
+                  className="ml-4 inline-flex items-center px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                >
+                  {retrying ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      Retrying...
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                      </svg>
+                      Retry Analysis
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Content Grid */}
         <div className="grid gap-6 lg:grid-cols-2">
