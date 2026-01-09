@@ -76,6 +76,11 @@ export function AiSystems() {
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
 
+  // Sort state
+  type SortField = 'name' | 'deploymentStage' | 'riskTier' | 'createdAt';
+  const [sortField, setSortField] = useState<SortField>('createdAt');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
   // Create modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createForm, setCreateForm] = useState({
@@ -95,20 +100,51 @@ export function AiSystems() {
   const [duplicateMode, setDuplicateMode] = useState<'skip' | 'update' | 'error'>('skip');
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
 
-  // Filter AI systems based on search query
-  const filteredAiSystems = aiSystems.filter((system) => {
-    if (!searchQuery.trim()) return true;
-    const query = searchQuery.toLowerCase();
-    return (
-      system.name.toLowerCase().includes(query) ||
-      system.description?.toLowerCase().includes(query) ||
-      system.systemOwner?.toLowerCase().includes(query) ||
-      system.businessUnit?.toLowerCase().includes(query) ||
-      system.riskTier.toLowerCase().includes(query) ||
-      system.deploymentStage.toLowerCase().includes(query) ||
-      system.lifecycleStatus.toLowerCase().includes(query)
-    );
-  });
+  // Filter and sort AI systems
+  const filteredAiSystems = aiSystems
+    .filter((system) => {
+      if (!searchQuery.trim()) return true;
+      const query = searchQuery.toLowerCase();
+      return (
+        system.name.toLowerCase().includes(query) ||
+        system.description?.toLowerCase().includes(query) ||
+        system.systemOwner?.toLowerCase().includes(query) ||
+        system.businessUnit?.toLowerCase().includes(query) ||
+        system.riskTier.toLowerCase().includes(query) ||
+        system.deploymentStage.toLowerCase().includes(query) ||
+        system.lifecycleStatus.toLowerCase().includes(query)
+      );
+    })
+    .sort((a, b) => {
+      let comparison = 0;
+      switch (sortField) {
+        case 'name':
+          comparison = a.name.localeCompare(b.name);
+          break;
+        case 'deploymentStage':
+          comparison = a.deploymentStage.localeCompare(b.deploymentStage);
+          break;
+        case 'riskTier':
+          const tierOrder = { low: 1, medium: 2, high: 3, critical: 4 };
+          comparison = (tierOrder[a.riskTier as keyof typeof tierOrder] || 0) -
+                       (tierOrder[b.riskTier as keyof typeof tierOrder] || 0);
+          break;
+        case 'createdAt':
+          comparison = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+          break;
+      }
+      return sortDirection === 'asc' ? comparison : -comparison;
+    });
+
+  // Handle column header click for sorting
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
 
   // Auto-open create modal when navigating to /ai-systems/new
   useEffect(() => {
@@ -804,20 +840,80 @@ export function AiSystems() {
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50 sticky top-0 z-10">
                 <tr>
-                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider bg-gray-50">
-                    System
+                  <th
+                    scope="col"
+                    className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider bg-gray-50 cursor-pointer hover:bg-gray-100"
+                    onClick={() => handleSort('name')}
+                  >
+                    <div className="flex items-center gap-1">
+                      System
+                      {sortField === 'name' && (
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          {sortDirection === 'asc' ? (
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
+                          ) : (
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                          )}
+                        </svg>
+                      )}
+                    </div>
                   </th>
-                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Stage
+                  <th
+                    scope="col"
+                    className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                    onClick={() => handleSort('deploymentStage')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Stage
+                      {sortField === 'deploymentStage' && (
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          {sortDirection === 'asc' ? (
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
+                          ) : (
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                          )}
+                        </svg>
+                      )}
+                    </div>
                   </th>
-                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Risk Tier
+                  <th
+                    scope="col"
+                    className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                    onClick={() => handleSort('riskTier')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Risk Tier
+                      {sortField === 'riskTier' && (
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          {sortDirection === 'asc' ? (
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
+                          ) : (
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                          )}
+                        </svg>
+                      )}
+                    </div>
                   </th>
                   <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Owner
                   </th>
-                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Created
+                  <th
+                    scope="col"
+                    className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                    onClick={() => handleSort('createdAt')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Created
+                      {sortField === 'createdAt' && (
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          {sortDirection === 'asc' ? (
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
+                          ) : (
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                          )}
+                        </svg>
+                      )}
+                    </div>
                   </th>
                   <th scope="col" className="relative px-6 py-3">
                     <span className="sr-only">Actions</span>
