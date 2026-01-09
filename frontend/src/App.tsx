@@ -21,6 +21,7 @@ import { AuditLogs } from './pages/settings/AuditLogs';
 import { AuditNew } from './pages/AuditNew';
 import { AuditDetail } from './pages/AuditDetail';
 import { AuditEdit } from './pages/AuditEdit';
+import { AuditQuestionnaire } from './pages/AuditQuestionnaire';
 import { RiskDetail } from './pages/RiskDetail';
 import { VendorDetail } from './pages/VendorDetail';
 import { AiSystemDetail } from './pages/AiSystemDetail';
@@ -90,6 +91,13 @@ function App() {
           <Route path="/audits/:id/edit" element={
             <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
               <AuditEdit />
+            </ProtectedRoute>
+          } />
+
+          {/* Audit questionnaire */}
+          <Route path="/audits/:id/questionnaire" element={
+            <ProtectedRoute>
+              <AuditQuestionnaire />
             </ProtectedRoute>
           } />
 

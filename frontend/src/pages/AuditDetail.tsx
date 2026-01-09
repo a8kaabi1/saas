@@ -834,17 +834,23 @@ export function AuditDetail() {
         )}
 
         {/* Actions */}
-        {audit.status === 'draft' && canEditAudit && (
+        {(audit.status === 'draft' || audit.status === 'questionnaire_in_progress') && canEditAudit && (
           <div className="mt-8 bg-white rounded-lg shadow-sm border border-gray-200 p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Next Steps</h3>
             <p className="text-gray-600 mb-4">
-              This audit is in draft status. You can start answering the questionnaire to begin the compliance assessment.
+              {audit.status === 'draft'
+                ? 'This audit is in draft status. You can start answering the questionnaire to begin the compliance assessment.'
+                : 'Continue answering the questionnaire to complete the compliance assessment.'}
             </p>
-            <button
+            <Link
+              to={`/audits/${id}/questionnaire`}
               className="inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
             >
-              Start Questionnaire
-            </button>
+              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+              </svg>
+              {audit.status === 'draft' ? 'Start Questionnaire' : 'Continue Questionnaire'}
+            </Link>
           </div>
         )}
       </main>
