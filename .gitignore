@@ -3,6 +3,10 @@ node_modules/
 .pnp
 .pnp.js
 
+# Claude Code local files
+.claude_assistant_settings.json
+assistant.db
+
 # Build outputs
 dist/
 build/
