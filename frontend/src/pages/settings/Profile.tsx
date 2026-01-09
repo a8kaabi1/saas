@@ -12,6 +12,8 @@ export function Profile() {
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,6 +114,37 @@ export function Profile() {
       setMessage({ type: 'error', text: error.message || 'Failed to export data' });
     } finally {
       setIsExporting(false);
+    }
+  };
+
+  const handleDeleteAccount = async (password: string) => {
+    setIsDeleting(true);
+    try {
+      const response = await fetch('http://localhost:3001/api/users/delete-account', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ password }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to delete account');
+      }
+
+      setMessage({ type: 'success', text: 'Account deleted successfully. Redirecting to login...' });
+
+      // Log out user after deletion
+      setTimeout(() => {
+        logout();
+      }, 2000);
+    } catch (error: any) {
+      throw error;
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -328,7 +361,7 @@ export function Profile() {
             </div>
 
             {/* Data Export (PDPL Compliance) */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Data Export</h3>
               <p className="text-sm text-gray-600 mb-4">
                 Export a copy of your personal data in compliance with data protection regulations (PDPL/GDPR).
@@ -340,6 +373,22 @@ export function Profile() {
                 className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isExporting ? 'Generating Export...' : 'Export My Data'}
+              </button>
+            </div>
+
+            {/* Delete Account */}
+            <div className="bg-white rounded-lg shadow-sm border border-red-200 p-6">
+              <h3 className="text-lg font-semibold text-red-600 mb-4">Delete Account</h3>
+              <p className="text-sm text-gray-600 mb-4">
+                Permanently delete your account and all associated data. This action cannot be undone.
+                Your personal data will be removed in compliance with PDPL/GDPR regulations.
+              </p>
+              <button
+                onClick={() => setShowDeleteModal(true)}
+                disabled={isDeleting}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isDeleting ? 'Deleting...' : 'Delete My Account'}
               </button>
             </div>
           </div>
@@ -354,6 +403,17 @@ export function Profile() {
         title="Confirm Email Change"
         description="Please enter your password to confirm changing your email address."
         confirmText="Change Email"
+      />
+
+      {/* Password Confirmation Modal for Account Deletion */}
+      <PasswordConfirmModal
+        isOpen={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        onConfirm={handleDeleteAccount}
+        title="Delete Account"
+        description="This action is permanent and cannot be undone. Please enter your password to confirm account deletion."
+        confirmText="Delete Account"
+        isDangerous={true}
       />
     </div>
   );

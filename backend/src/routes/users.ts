@@ -425,6 +425,82 @@ router.post('/change-email', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/users/delete-account - Request account deletion (requires password)
+router.post('/delete-account', async (req: Request, res: Response) => {
+  try {
+    const { password } = req.body;
+    const userId = req.user!.id;
+    const organizationId = req.user!.organizationId;
+
+    if (!password) {
+      return res.status(400).json({ message: 'Password is required' });
+    }
+
+    // Get user with password hash
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Verify password
+    const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
+    if (!isPasswordValid) {
+      return res.status(401).json({ message: 'Invalid password' });
+    }
+
+    // Check if user is the only org_admin
+    if (user.role === 'org_admin') {
+      const adminCount = await prisma.user.count({
+        where: {
+          organizationId,
+          role: 'org_admin',
+        },
+      });
+
+      if (adminCount === 1) {
+        return res.status(400).json({
+          message: 'Cannot delete account. You are the only admin. Please assign another admin first.'
+        });
+      }
+    }
+
+    // Log the deletion request
+    await prisma.auditLog.create({
+      data: {
+        organizationId,
+        userId,
+        action: 'account_deletion',
+        resourceType: 'user',
+        resourceId: userId,
+        details: {
+          email: user.email,
+          deletedAt: new Date().toISOString()
+        },
+        ipAddress: req.ip || 'unknown',
+        userAgent: req.get('user-agent') || null,
+      },
+    });
+
+    // Delete user sessions first
+    await prisma.userSession.deleteMany({
+      where: { userId },
+    });
+
+    // Delete the user account
+    await prisma.user.delete({
+      where: { id: userId },
+    });
+
+    res.json({ message: 'Account deleted successfully' });
+  } catch (error) {
+    console.error('Delete account error:', error);
+    res.status(500).json({ message: 'Failed to delete account' });
+  }
+});
+
 // POST /api/users/export-data - Export user data (PDPL compliance)
 router.post('/export-data', async (req: Request, res: Response) => {
   try {

@@ -1,17 +1,42 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { PasswordConfirmModal } from '../../components/PasswordConfirmModal';
 
 export function Organization() {
-  const { user, logout, token } = useAuth();
+  const { user, logout, token, refreshUser } = useAuth();
   const navigate = useNavigate();
   const [orgName, setOrgName] = useState(user?.organizationName || '');
+  const [logoUrl, setLogoUrl] = useState('');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   const isAdmin = user?.role === 'org_admin';
+
+  // Fetch organization details on mount
+  useEffect(() => {
+    const fetchOrganization = async () => {
+      try {
+        const response = await fetch('http://localhost:3001/api/organizations/current', {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+        if (response.ok) {
+          const data = await response.json();
+          setOrgName(data.organization.name || '');
+          setLogoUrl(data.organization.logoUrl || '');
+        }
+      } catch (error) {
+        console.error('Failed to fetch organization:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchOrganization();
+  }, [token]);
 
   const handleUpdateOrganization = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,13 +52,15 @@ export function Organization() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify({ name: orgName }),
+        body: JSON.stringify({ name: orgName, logoUrl: logoUrl || null }),
       });
 
       const data = await response.json();
 
       if (response.ok) {
         setMessage({ type: 'success', text: 'Organization updated successfully' });
+        // Refresh user data to update sidebar/header
+        await refreshUser();
       } else {
         setMessage({ type: 'error', text: data.message || 'Failed to update organization' });
       }
@@ -157,41 +184,84 @@ export function Organization() {
             {/* Organization Information */}
             <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Organization Information</h3>
-              <form onSubmit={handleUpdateOrganization} className="space-y-4">
-                <div>
-                  <label htmlFor="orgName" className="block text-sm font-medium text-gray-700">
-                    Organization Name
-                  </label>
-                  <input
-                    type="text"
-                    id="orgName"
-                    value={orgName}
-                    onChange={(e) => setOrgName(e.target.value)}
-                    disabled={!isAdmin}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
-                  />
-                  {!isAdmin && (
-                    <p className="mt-1 text-sm text-gray-500">Only organization admins can edit this field.</p>
-                  )}
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">
-                    Organization ID
-                  </label>
-                  <p className="mt-1 text-sm text-gray-500 font-mono">{user?.organizationId}</p>
-                </div>
-                {isAdmin && (
-                  <div className="pt-4">
-                    <button
-                      type="submit"
-                      disabled={isSaving}
-                      className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {isSaving ? 'Saving...' : 'Save Changes'}
-                    </button>
+              {isLoading ? (
+                <div className="text-center py-4 text-gray-500">Loading...</div>
+              ) : (
+                <form onSubmit={handleUpdateOrganization} className="space-y-4">
+                  {/* Organization Logo */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Organization Logo
+                    </label>
+                    <div className="flex items-center gap-4">
+                      <div className="w-16 h-16 rounded-lg overflow-hidden bg-gray-200 flex items-center justify-center border border-gray-300">
+                        {logoUrl ? (
+                          <img
+                            src={logoUrl}
+                            alt="Organization logo"
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).style.display = 'none';
+                              (e.target as HTMLImageElement).nextElementSibling?.classList.remove('hidden');
+                            }}
+                          />
+                        ) : null}
+                        <span className={`text-2xl font-medium text-gray-500 ${logoUrl ? 'hidden' : ''}`}>
+                          {orgName?.charAt(0) || 'O'}
+                        </span>
+                      </div>
+                      <div className="flex-1">
+                        <input
+                          type="url"
+                          id="logoUrl"
+                          value={logoUrl}
+                          onChange={(e) => setLogoUrl(e.target.value)}
+                          disabled={!isAdmin}
+                          placeholder="https://example.com/logo.png"
+                          className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
+                        />
+                        <p className="mt-1 text-xs text-gray-500">
+                          Enter the URL of an image to use as your organization's logo
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                )}
-              </form>
+
+                  <div>
+                    <label htmlFor="orgName" className="block text-sm font-medium text-gray-700">
+                      Organization Name
+                    </label>
+                    <input
+                      type="text"
+                      id="orgName"
+                      value={orgName}
+                      onChange={(e) => setOrgName(e.target.value)}
+                      disabled={!isAdmin}
+                      className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    />
+                    {!isAdmin && (
+                      <p className="mt-1 text-sm text-gray-500">Only organization admins can edit this field.</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">
+                      Organization ID
+                    </label>
+                    <p className="mt-1 text-sm text-gray-500 font-mono">{user?.organizationId}</p>
+                  </div>
+                  {isAdmin && (
+                    <div className="pt-4">
+                      <button
+                        type="submit"
+                        disabled={isSaving}
+                        className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {isSaving ? 'Saving...' : 'Save Changes'}
+                      </button>
+                    </div>
+                  )}
+                </form>
+              )}
             </div>
 
             {/* Team Members Preview */}
