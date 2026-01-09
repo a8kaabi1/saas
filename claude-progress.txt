@@ -1025,3 +1025,91 @@ Percentage: 62.2%
 1. Continue with Feature #242 and beyond
 2. Implement remaining certificate features
 3. Complete integration and functional tests
+
+---
+
+## Session 12 - Form Persistence, Unsaved Changes Warning, URL Filters
+
+### Date: 2026-01-09
+
+### Completed Tasks
+
+#### 1. Feature #90: Page Refresh Maintains Form Data Appropriately
+- Added form data persistence to AuditNew.tsx using sessionStorage
+- Implemented SavedFormState interface with expiry (24 hours)
+- Form data auto-saves on changes
+- Shows "Form progress restored" banner with dismiss/start fresh options
+- Clears saved state on successful submission
+
+#### 2. Feature #95: Unsaved Changes Warning on Navigation
+- Created new UnsavedChangesWarning component
+- Handles browser beforeunload event for close/refresh
+- Intercepts link clicks for in-app navigation
+- Added dirty state tracking to AI Systems create modal
+- Shows confirmation dialog when navigating away with unsaved changes
+
+#### 3. Feature #101: URL Filters Reflected in UI (Risks Page)
+- Added useSearchParams hook to Risks.tsx
+- Implemented bidirectional sync between URL params and filter state
+- Validates filter values against allowed options
+- URL params: ?status=open&category=security
+
+#### 4. Feature #102: Shared URL with Filters Works (AI Systems Page)
+- Added Risk Tier and Deployment Stage filter dropdowns to AI Systems page
+- Implemented URL parameter sync: ?riskTier=high&stage=production
+- Added "Clear All" button when filters are active
+- Filter state persists across page refreshes via URL
+
+### Files Created
+- `frontend/src/components/UnsavedChangesWarning.tsx` - Reusable unsaved changes warning component
+
+### Files Modified
+- `frontend/src/pages/AuditNew.tsx` - Form persistence with sessionStorage
+- `frontend/src/pages/AiSystems.tsx` - Unsaved changes warning, URL filter sync, filter dropdowns
+- `frontend/src/pages/Risks.tsx` - URL filter sync with useSearchParams
+
+### Features Verified and Passing
+
+| Feature | Name | Verification Method |
+|---------|------|---------------------|
+| #90 | Page refresh maintains form data | Browser: Filled form, refreshed, verified data restored |
+| #95 | Unsaved changes warning on navigation | Browser: Made changes, clicked nav link, saw warning dialog |
+| #101 | URL filters reflected in UI | Browser: Navigated to /risks?status=open&category=security, verified dropdowns selected |
+| #102 | Shared URL with filters works | Browser: Navigated to /ai-systems?riskTier=high&stage=production, verified filters |
+
+### Feature Statistics
+```
+Total Features: 275
+Passing: 221
+In Progress: 0
+Percentage: 80.4%
+```
+
+### Progress This Session
+- Started: 217 passing (78.9%)
+- Ended: 221 passing (80.4%)
+- Features completed: 4 (#90, #95, #101, #102)
+
+### Screenshots Captured
+- `form-data-restored-after-refresh.png` - Form restored banner after page refresh
+- `unsaved-changes-warning-dialog.png` - Warning dialog when navigating away
+- `url-filters-reflected-in-ui.png` - Risks page with URL params applied to filters
+- `ai-systems-url-filters.png` - AI Systems page with filter dropdowns
+
+### Git Commits This Session
+1. "Add form data persistence on page refresh for audit creation"
+2. "Add unsaved changes warning for navigation during form editing"
+3. "Add URL filter sync for Risks page"
+4. "Add URL filter sync for AI Systems page"
+
+### Session End State
+- Servers: Backend (port 3001) and Frontend (port 5173) running
+- Database: PostgreSQL with test data
+- Git: All changes committed
+- Features: 221/275 passing (80.4%)
+- Browser MCP: Working
+
+### Next Steps for Future Sessions
+1. Continue with next feature from feature_get_next
+2. Implement remaining features to reach 100%
+3. Focus on search, pagination, and export functionality

@@ -46,6 +46,7 @@ export function Risks() {
   });
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   // Initialize filters from URL parameters
   const getInitialCategory = useCallback(() => {
@@ -153,7 +154,12 @@ export function Risks() {
 
   const handleCreateRisk = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Prevent double submission
+    if (submitting) return;
+
     setError(null);
+    setSubmitting(true);
 
     try {
       const response = await fetch('http://localhost:3001/api/risks', {
@@ -184,6 +190,8 @@ export function Risks() {
       fetchRisks();
     } catch (err: any) {
       setError(err.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -499,15 +507,17 @@ export function Risks() {
                   <button
                     type="button"
                     onClick={handleCloseCreateModal}
-                    className="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    disabled={submitting}
+                    className="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover"
+                    disabled={submitting}
+                    className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Create Risk
+                    {submitting ? 'Creating...' : 'Create Risk'}
                   </button>
                 </div>
               </form>
