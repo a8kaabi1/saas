@@ -104,6 +104,15 @@ export function AuditDetail() {
   } | null>(null);
   const [retrying, setRetrying] = useState(false);
 
+  // Questionnaire stats state
+  const [questionnaireStats, setQuestionnaireStats] = useState<{
+    totalQuestions: number;
+    answeredQuestions: number;
+    isComplete: boolean;
+  } | null>(null);
+  const [startingAnalysis, setStartingAnalysis] = useState(false);
+  const [showSubmitModal, setShowSubmitModal] = useState(false);
+
   const canEditAudit = user?.role === 'org_admin' || user?.role === 'audit_manager';
 
   useEffect(() => {
@@ -160,6 +169,35 @@ export function AuditDetail() {
     };
 
     fetchCertificate();
+  }, [audit, token]);
+
+  // Fetch questionnaire stats to check if complete
+  useEffect(() => {
+    const fetchQuestionnaireStats = async () => {
+      if (!audit) return;
+      if (!['draft', 'questionnaire_in_progress'].includes(audit.status)) return;
+
+      try {
+        const response = await fetch(`http://localhost:3001/api/audits/${audit.id}/questions`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          setQuestionnaireStats({
+            totalQuestions: data.totalQuestions,
+            answeredQuestions: data.answeredQuestions,
+            isComplete: data.totalQuestions > 0 && data.answeredQuestions === data.totalQuestions,
+          });
+        }
+      } catch (err) {
+        console.error('Failed to fetch questionnaire stats:', err);
+      }
+    };
+
+    fetchQuestionnaireStats();
   }, [audit, token]);
 
   // Fetch analysis status for audits in progress or with failed analysis
@@ -263,6 +301,45 @@ export function AuditDetail() {
       setError(err.message || 'Failed to retry analysis');
     } finally {
       setRetrying(false);
+    }
+  };
+
+  // Handle starting analysis
+  const handleStartAnalysis = async () => {
+    if (!audit) return;
+
+    setStartingAnalysis(true);
+    setError('');
+
+    try {
+      const response = await fetch(`http://localhost:3001/api/audits/${audit.id}/analyze`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.message || 'Failed to start analysis');
+      }
+
+      const data = await response.json();
+      setAnalysisStatus({
+        status: 'processing',
+        progress: 0,
+        jobId: data.jobId,
+      });
+
+      // Update audit status locally
+      setAudit((prev) => prev ? { ...prev, status: 'analysis_in_progress' } : null);
+      setShowSubmitModal(false);
+
+    } catch (err: any) {
+      setError(err.message || 'Failed to start analysis');
+    } finally {
+      setStartingAnalysis(false);
     }
   };
 
@@ -837,20 +914,74 @@ export function AuditDetail() {
         {(audit.status === 'draft' || audit.status === 'questionnaire_in_progress') && canEditAudit && (
           <div className="mt-8 bg-white rounded-lg shadow-sm border border-gray-200 p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Next Steps</h3>
-            <p className="text-gray-600 mb-4">
-              {audit.status === 'draft'
-                ? 'This audit is in draft status. You can start answering the questionnaire to begin the compliance assessment.'
-                : 'Continue answering the questionnaire to complete the compliance assessment.'}
-            </p>
-            <Link
-              to={`/audits/${id}/questionnaire`}
-              className="inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
-            >
-              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-              </svg>
-              {audit.status === 'draft' ? 'Start Questionnaire' : 'Continue Questionnaire'}
-            </Link>
+
+            {/* Show questionnaire progress if available */}
+            {questionnaireStats && (
+              <div className="mb-4">
+                <div className="flex items-center justify-between text-sm mb-2">
+                  <span className="text-gray-600">Questionnaire Progress</span>
+                  <span className="font-medium text-gray-900">
+                    {questionnaireStats.answeredQuestions} of {questionnaireStats.totalQuestions} questions answered
+                  </span>
+                </div>
+                <div className="w-full bg-gray-200 rounded-full h-2">
+                  <div
+                    className={`h-2 rounded-full transition-all duration-300 ${
+                      questionnaireStats.isComplete ? 'bg-green-500' : 'bg-primary'
+                    }`}
+                    style={{ width: `${questionnaireStats.totalQuestions > 0 ? (questionnaireStats.answeredQuestions / questionnaireStats.totalQuestions) * 100 : 0}%` }}
+                  ></div>
+                </div>
+              </div>
+            )}
+
+            {questionnaireStats?.isComplete ? (
+              <>
+                <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg">
+                  <div className="flex items-center gap-2 text-green-700">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span className="font-medium">Questionnaire complete! Ready for AI analysis.</span>
+                  </div>
+                </div>
+                <p className="text-gray-600 mb-4">
+                  All questions have been answered. You can submit this audit for AI-powered analysis to receive compliance scores and recommendations.
+                </p>
+                <button
+                  onClick={() => setShowSubmitModal(true)}
+                  className="inline-flex items-center px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+                >
+                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                  </svg>
+                  Submit for AI Analysis
+                </button>
+                <Link
+                  to={`/audits/${id}/questionnaire`}
+                  className="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors ml-3"
+                >
+                  Review Answers
+                </Link>
+              </>
+            ) : (
+              <>
+                <p className="text-gray-600 mb-4">
+                  {audit.status === 'draft'
+                    ? 'This audit is in draft status. You can start answering the questionnaire to begin the compliance assessment.'
+                    : 'Continue answering the questionnaire to complete the compliance assessment.'}
+                </p>
+                <Link
+                  to={`/audits/${id}/questionnaire`}
+                  className="inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
+                >
+                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                  </svg>
+                  {audit.status === 'draft' ? 'Start Questionnaire' : 'Continue Questionnaire'}
+                </Link>
+              </>
+            )}
             <Link
               to={`/audits/${id}/evidence`}
               className="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors ml-3"
@@ -860,6 +991,58 @@ export function AuditDetail() {
               </svg>
               Upload Evidence
             </Link>
+          </div>
+        )}
+
+        {/* Submit Analysis Confirmation Modal */}
+        {showSubmitModal && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-lg shadow-xl max-w-md w-full">
+              <div className="px-6 py-4 border-b border-gray-200">
+                <h3 className="text-lg font-semibold text-gray-900">Submit Audit for Analysis</h3>
+              </div>
+              <div className="p-6">
+                <p className="text-gray-600 mb-4">
+                  Are you sure you want to submit this audit for AI analysis? This will:
+                </p>
+                <ul className="list-disc list-inside text-sm text-gray-600 space-y-1 mb-4">
+                  <li>Analyze all questionnaire responses</li>
+                  <li>Generate compliance scores per framework</li>
+                  <li>Identify gaps and provide recommendations</li>
+                  <li>Calculate overall compliance status</li>
+                </ul>
+                <p className="text-sm text-gray-500">
+                  You can still review answers after analysis is complete.
+                </p>
+              </div>
+              <div className="px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
+                <button
+                  onClick={() => setShowSubmitModal(false)}
+                  className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleStartAnalysis}
+                  disabled={startingAnalysis}
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 flex items-center gap-2"
+                >
+                  {startingAnalysis ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                      Submitting...
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                      </svg>
+                      Submit for Analysis
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </main>
