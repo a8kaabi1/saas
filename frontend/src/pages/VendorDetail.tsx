@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { Breadcrumb } from '../components/Breadcrumb';
 
 interface VendorEvidence {
   id: string;
@@ -297,15 +298,15 @@ export function VendorDetail() {
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Breadcrumb */}
-        <nav className="mb-6">
-          <ol className="flex items-center space-x-2 text-sm">
-            <li>
-              <Link to="/vendors" className="text-gray-500 hover:text-gray-700">Vendors</Link>
-            </li>
-            <li className="text-gray-400">/</li>
-            <li className="text-gray-900 font-medium">{vendor.name}</li>
-          </ol>
-        </nav>
+        <div className="mb-6">
+          <Breadcrumb
+            items={[
+              { label: 'Dashboard', href: '/dashboard' },
+              { label: 'Vendors', href: '/vendors' },
+              { label: vendor.name },
+            ]}
+          />
+        </div>
 
         {/* Success/Error Messages */}
         {success && (

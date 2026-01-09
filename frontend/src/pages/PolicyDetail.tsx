@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { Breadcrumb } from '../components/Breadcrumb';
 
 interface PolicyVersion {
   id: string;
@@ -328,14 +329,15 @@ export function PolicyDetail() {
 
       {/* Main Content */}
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Back link */}
+        {/* Breadcrumb */}
         <div className="mb-6">
-          <Link to="/policies" className="text-primary hover:text-primary-hover text-sm flex items-center gap-1">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-            Back to Policies
-          </Link>
+          <Breadcrumb
+            items={[
+              { label: 'Dashboard', href: '/dashboard' },
+              { label: 'Policies', href: '/policies' },
+              { label: policy.title },
+            ]}
+          />
         </div>
 
         {/* Policy Header */}
