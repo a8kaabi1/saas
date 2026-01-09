@@ -1,8 +1,53 @@
 import { Router, Request, Response } from 'express';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
 import prisma from '../utils/prisma';
 import { authenticate, authorize, requireActiveSubscription } from '../middleware/auth';
 
 const router = Router();
+
+// Configure multer for evidence file upload
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const uploadDir = path.join(process.cwd(), 'uploads', 'evidence');
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+    cb(null, uploadDir);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, uniqueSuffix + path.extname(file.originalname));
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: {
+    fileSize: 50 * 1024 * 1024, // 50MB max file size
+  },
+  fileFilter: (req, file, cb) => {
+    // Allow common document and image types
+    const allowedTypes = [
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'image/png',
+      'image/jpeg',
+      'image/gif',
+      'text/plain',
+      'text/csv',
+    ];
+    if (allowedTypes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid file type. Allowed: PDF, Word, Excel, Images, Text, CSV'));
+    }
+  },
+});
 
 // All routes require authentication
 router.use(authenticate);
@@ -1011,6 +1056,389 @@ router.post('/:id/unskip', async (req: Request, res: Response): Promise<void> =>
   } catch (error) {
     console.error('Unskip question error:', error);
     res.status(500).json({ message: 'Failed to unskip question' });
+  }
+});
+
+// ============================================================
+// Evidence Endpoints
+// ============================================================
+
+// POST /api/audits/:id/evidence - Upload evidence file
+router.post('/:id/evidence', upload.single('file'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { description } = req.body;
+
+    if (!req.file) {
+      res.status(400).json({ message: 'No file uploaded' });
+      return;
+    }
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+      include: {
+        package: true,
+        evidenceFiles: true,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    // Check evidence file limit
+    if (audit.package.maxEvidenceFiles !== 999 && audit.package.maxEvidenceFiles !== -1) {
+      if (audit.evidenceFiles.length >= audit.package.maxEvidenceFiles) {
+        res.status(403).json({
+          message: `Your ${audit.package.name} plan allows a maximum of ${audit.package.maxEvidenceFiles} evidence files. Please upgrade to add more.`,
+          code: 'PACKAGE_LIMIT_EXCEEDED',
+          limitType: 'evidenceFiles',
+          currentLimit: audit.package.maxEvidenceFiles,
+          requiresUpgrade: true,
+        });
+        return;
+      }
+    }
+
+    const evidence = await prisma.evidenceFile.create({
+      data: {
+        organizationId: req.user!.organizationId,
+        auditId: id,
+        fileName: req.file.originalname,
+        fileType: req.file.mimetype,
+        fileSize: req.file.size,
+        storageKey: req.file.filename,
+        description: description || null,
+        uploadedById: req.user!.id,
+      },
+      include: {
+        uploadedBy: {
+          select: {
+            id: true,
+            fullName: true,
+          },
+        },
+        questionLinks: {
+          include: {
+            question: true,
+          },
+        },
+      },
+    });
+
+    res.status(201).json({ evidence, message: 'Evidence uploaded successfully' });
+  } catch (error) {
+    console.error('Upload evidence error:', error);
+    res.status(500).json({ message: 'Failed to upload evidence' });
+  }
+});
+
+// GET /api/audits/:id/evidence - Get all evidence files for an audit
+router.get('/:id/evidence', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    const evidenceFiles = await prisma.evidenceFile.findMany({
+      where: { auditId: id },
+      include: {
+        uploadedBy: {
+          select: {
+            id: true,
+            fullName: true,
+          },
+        },
+        questionLinks: {
+          include: {
+            question: {
+              include: {
+                control: {
+                  select: {
+                    code: true,
+                    title: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        controlLinks: {
+          include: {
+            control: {
+              select: {
+                id: true,
+                code: true,
+                title: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    res.json({ evidenceFiles });
+  } catch (error) {
+    console.error('Get evidence files error:', error);
+    res.status(500).json({ message: 'Failed to get evidence files' });
+  }
+});
+
+// DELETE /api/audits/:id/evidence/:evidenceId - Delete evidence file
+router.delete('/:id/evidence/:evidenceId', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id, evidenceId } = req.params;
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    // Find evidence file
+    const evidence = await prisma.evidenceFile.findFirst({
+      where: {
+        id: evidenceId,
+        auditId: id,
+      },
+    });
+
+    if (!evidence) {
+      res.status(404).json({ message: 'Evidence file not found' });
+      return;
+    }
+
+    // Delete file from filesystem
+    const filePath = path.join(process.cwd(), 'uploads', 'evidence', evidence.storageKey);
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+
+    // Delete from database (cascade will delete links)
+    await prisma.evidenceFile.delete({
+      where: { id: evidenceId },
+    });
+
+    res.json({ message: 'Evidence file deleted successfully' });
+  } catch (error) {
+    console.error('Delete evidence error:', error);
+    res.status(500).json({ message: 'Failed to delete evidence' });
+  }
+});
+
+// POST /api/audits/:id/evidence/:evidenceId/link-question - Link evidence to a question
+router.post('/:id/evidence/:evidenceId/link-question', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id, evidenceId } = req.params;
+    const { questionId } = req.body;
+
+    if (!questionId) {
+      res.status(400).json({ message: 'Question ID is required' });
+      return;
+    }
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    // Verify evidence file belongs to this audit
+    const evidence = await prisma.evidenceFile.findFirst({
+      where: {
+        id: evidenceId,
+        auditId: id,
+      },
+    });
+
+    if (!evidence) {
+      res.status(404).json({ message: 'Evidence file not found' });
+      return;
+    }
+
+    // Verify question exists
+    const question = await prisma.question.findUnique({
+      where: { id: questionId },
+    });
+
+    if (!question) {
+      res.status(404).json({ message: 'Question not found' });
+      return;
+    }
+
+    // Check if link already exists
+    const existingLink = await prisma.evidenceQuestionLink.findFirst({
+      where: {
+        evidenceId,
+        questionId,
+      },
+    });
+
+    if (existingLink) {
+      res.status(400).json({ message: 'Evidence is already linked to this question' });
+      return;
+    }
+
+    const link = await prisma.evidenceQuestionLink.create({
+      data: {
+        evidenceId,
+        questionId,
+      },
+      include: {
+        question: {
+          include: {
+            control: {
+              select: {
+                code: true,
+                title: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    res.status(201).json({ link, message: 'Evidence linked to question' });
+  } catch (error) {
+    console.error('Link evidence to question error:', error);
+    res.status(500).json({ message: 'Failed to link evidence to question' });
+  }
+});
+
+// DELETE /api/audits/:id/evidence/:evidenceId/link-question/:questionId - Unlink evidence from question
+router.delete('/:id/evidence/:evidenceId/link-question/:questionId', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id, evidenceId, questionId } = req.params;
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    // Verify evidence belongs to this audit
+    const evidence = await prisma.evidenceFile.findFirst({
+      where: {
+        id: evidenceId,
+        auditId: id,
+      },
+    });
+
+    if (!evidence) {
+      res.status(404).json({ message: 'Evidence file not found' });
+      return;
+    }
+
+    // Find and delete link
+    const link = await prisma.evidenceQuestionLink.findFirst({
+      where: {
+        evidenceId,
+        questionId,
+      },
+    });
+
+    if (!link) {
+      res.status(404).json({ message: 'Link not found' });
+      return;
+    }
+
+    await prisma.evidenceQuestionLink.delete({
+      where: { id: link.id },
+    });
+
+    res.json({ message: 'Evidence unlinked from question' });
+  } catch (error) {
+    console.error('Unlink evidence from question error:', error);
+    res.status(500).json({ message: 'Failed to unlink evidence from question' });
+  }
+});
+
+// GET /api/audits/:id/questions/:questionId/evidence - Get evidence linked to a specific question
+router.get('/:id/questions/:questionId/evidence', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id, questionId } = req.params;
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    // Get evidence files linked to this question for this audit
+    const evidenceLinks = await prisma.evidenceQuestionLink.findMany({
+      where: {
+        questionId,
+        evidence: {
+          auditId: id,
+        },
+      },
+      include: {
+        evidence: {
+          include: {
+            uploadedBy: {
+              select: {
+                id: true,
+                fullName: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const evidenceFiles = evidenceLinks.map(link => link.evidence);
+
+    res.json({ evidenceFiles });
+  } catch (error) {
+    console.error('Get question evidence error:', error);
+    res.status(500).json({ message: 'Failed to get evidence for question' });
   }
 });
 
