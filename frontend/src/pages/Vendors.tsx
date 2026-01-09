@@ -42,16 +42,24 @@ export function Vendors() {
   });
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [filterDpa, setFilterDpa] = useState<string>('');
 
   const canModify = canModifyVendors(user?.role);
 
   useEffect(() => {
     fetchVendors();
-  }, [token]);
+  }, [token, filterDpa]);
 
   const fetchVendors = async () => {
     try {
-      const response = await fetch('http://localhost:3001/api/vendors', {
+      const params = new URLSearchParams();
+      if (filterDpa) {
+        params.append('hasDpa', filterDpa);
+      }
+      const queryString = params.toString();
+      const url = `http://localhost:3001/api/vendors${queryString ? `?${queryString}` : ''}`;
+
+      const response = await fetch(url, {
         headers: {
           'Authorization': `Bearer ${token}`,
         },
@@ -123,6 +131,16 @@ export function Vendors() {
     }
   };
 
+  const getContractStatus = (contractEndDate: string | null) => {
+    if (!contractEndDate) return { status: 'N/A', color: 'bg-gray-100 text-gray-600' };
+    const endDate = new Date(contractEndDate);
+    const now = new Date();
+    if (endDate < now) {
+      return { status: 'Expired', color: 'bg-red-100 text-red-800' };
+    }
+    return { status: 'Active', color: 'bg-green-100 text-green-800' };
+  };
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -186,6 +204,31 @@ export function Vendors() {
           </div>
         )}
 
+        {/* Filters */}
+        <div className="mb-6 flex items-center gap-4">
+          <div className="flex items-center gap-2">
+            <label htmlFor="dpa-filter" className="text-sm font-medium text-gray-700">DPA Status:</label>
+            <select
+              id="dpa-filter"
+              value={filterDpa}
+              onChange={(e) => setFilterDpa(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-primary focus:border-primary"
+            >
+              <option value="">All</option>
+              <option value="true">Has DPA</option>
+              <option value="false">No DPA</option>
+            </select>
+          </div>
+          {filterDpa && (
+            <button
+              onClick={() => setFilterDpa('')}
+              className="text-sm text-gray-500 hover:text-gray-700 underline"
+            >
+              Clear filter
+            </button>
+          )}
+        </div>
+
         {/* Loading State */}
         {loading ? (
           <div className="text-center py-12">
@@ -203,6 +246,7 @@ export function Vendors() {
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Risk Tier</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">DPA</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Contract</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
@@ -232,6 +276,16 @@ export function Vendors() {
                       <span className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${getStatusColor(vendor.status)}`}>
                         {vendor.status.replace('_', ' ')}
                       </span>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      {(() => {
+                        const contractStatus = getContractStatus(vendor.contractEndDate);
+                        return (
+                          <span className={`px-2 py-1 text-xs font-medium rounded-full ${contractStatus.color}`}>
+                            {contractStatus.status}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <Link

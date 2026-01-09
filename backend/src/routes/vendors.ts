@@ -57,10 +57,29 @@ router.use(authenticate);
 // GET /api/vendors - List vendors for the organization
 router.get('/', async (req: Request, res: Response) => {
   try {
+    const { hasDpa, status, riskTier } = req.query;
+
+    const where: any = {
+      organizationId: req.user!.organizationId,
+    };
+
+    // Filter by DPA status
+    if (hasDpa !== undefined) {
+      where.hasDpa = hasDpa === 'true';
+    }
+
+    // Filter by vendor status
+    if (status) {
+      where.status = status;
+    }
+
+    // Filter by risk tier
+    if (riskTier) {
+      where.riskTier = riskTier;
+    }
+
     const vendors = await prisma.vendor.findMany({
-      where: {
-        organizationId: req.user!.organizationId,
-      },
+      where,
       include: {
         aiSystemLinks: {
           include: {
