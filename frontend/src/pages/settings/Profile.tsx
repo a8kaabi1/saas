@@ -4,8 +4,9 @@ import { useAuth } from '../../context/AuthContext';
 import { PasswordConfirmModal } from '../../components/PasswordConfirmModal';
 
 export function Profile() {
-  const { user, logout, token } = useAuth();
+  const { user, logout, token, refreshUser } = useAuth();
   const [fullName, setFullName] = useState(user?.fullName || '');
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || '');
   const [newEmail, setNewEmail] = useState('');
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -23,13 +24,15 @@ export function Profile() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify({ fullName }),
+        body: JSON.stringify({ fullName, avatarUrl: avatarUrl || null }),
       });
 
       const data = await response.json();
 
       if (response.ok) {
         setMessage({ type: 'success', text: 'Profile updated successfully' });
+        // Refresh user data in context
+        await refreshUser();
       } else {
         setMessage({ type: 'error', text: data.message || 'Failed to update profile' });
       }
@@ -167,6 +170,44 @@ export function Profile() {
             <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Personal Information</h3>
               <form onSubmit={handleUpdateProfile} className="space-y-4">
+                {/* Avatar Preview and URL */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Profile Picture
+                  </label>
+                  <div className="flex items-center gap-4">
+                    <div className="w-16 h-16 rounded-full overflow-hidden bg-gray-200 flex items-center justify-center">
+                      {avatarUrl ? (
+                        <img
+                          src={avatarUrl}
+                          alt="Avatar preview"
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).style.display = 'none';
+                            (e.target as HTMLImageElement).nextElementSibling?.classList.remove('hidden');
+                          }}
+                        />
+                      ) : null}
+                      <span className={`text-2xl font-medium text-gray-500 ${avatarUrl ? 'hidden' : ''}`}>
+                        {user?.fullName?.charAt(0) || 'U'}
+                      </span>
+                    </div>
+                    <div className="flex-1">
+                      <input
+                        type="url"
+                        id="avatarUrl"
+                        value={avatarUrl}
+                        onChange={(e) => setAvatarUrl(e.target.value)}
+                        placeholder="https://example.com/your-avatar.jpg"
+                        className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"
+                      />
+                      <p className="mt-1 text-xs text-gray-500">
+                        Enter the URL of an image to use as your avatar
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
                 <div>
                   <label htmlFor="fullName" className="block text-sm font-medium text-gray-700">
                     Full Name
