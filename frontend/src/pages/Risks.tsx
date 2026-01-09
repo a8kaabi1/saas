@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 interface Risk {
@@ -26,6 +26,8 @@ const canModifyRisks = (role: string | undefined): boolean => {
 
 export function Risks() {
   const { user, logout, token } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [risks, setRisks] = useState<Risk[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -41,6 +43,21 @@ export function Risks() {
   const [success, setSuccess] = useState<string | null>(null);
 
   const canModify = canModifyRisks(user?.role);
+
+  // Auto-open create modal when navigating to /risks/new
+  useEffect(() => {
+    if (location.pathname === '/risks/new' && canModify) {
+      setShowCreateModal(true);
+    }
+  }, [location.pathname, canModify]);
+
+  // Close modal handler that also navigates away from /new
+  const handleCloseCreateModal = () => {
+    setShowCreateModal(false);
+    if (location.pathname === '/risks/new') {
+      navigate('/risks');
+    }
+  };
 
   useEffect(() => {
     fetchRisks();
@@ -85,7 +102,7 @@ export function Risks() {
       }
 
       setSuccess('Risk created successfully!');
-      setShowCreateModal(false);
+      handleCloseCreateModal();
       setCreateForm({
         title: '',
         description: '',
@@ -268,7 +285,7 @@ export function Risks() {
             <div className="p-6">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold text-gray-900">Create New Risk</h3>
-                <button onClick={() => setShowCreateModal(false)} className="text-gray-400 hover:text-gray-600">
+                <button onClick={handleCloseCreateModal} className="text-gray-400 hover:text-gray-600">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                   </svg>
@@ -357,7 +374,7 @@ export function Risks() {
                 <div className="flex justify-end gap-3 pt-4">
                   <button
                     type="button"
-                    onClick={() => setShowCreateModal(false)}
+                    onClick={handleCloseCreateModal}
                     className="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
                   >
                     Cancel

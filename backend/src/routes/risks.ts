@@ -71,6 +71,103 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/risks/export/csv - Export risk register as CSV (must be before /:id route)
+router.get('/export/csv', async (req: Request, res: Response) => {
+  try {
+    const risks = await prisma.risk.findMany({
+      where: {
+        organizationId: req.user!.organizationId,
+      },
+      include: {
+        owner: {
+          select: {
+            fullName: true,
+          },
+        },
+        aiSystemLinks: {
+          include: {
+            aiSystem: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        },
+        actionItems: {
+          select: {
+            id: true,
+            status: true,
+          },
+        },
+      },
+      orderBy: [
+        { riskScore: 'desc' },
+        { createdAt: 'desc' },
+      ],
+    });
+
+    // Generate CSV header
+    const headers = [
+      'ID',
+      'Title',
+      'Category',
+      'Description',
+      'Likelihood',
+      'Impact',
+      'Risk Score',
+      'Status',
+      'Mitigation Strategy',
+      'Owner',
+      'Linked AI Systems',
+      'Action Items (Total)',
+      'Action Items (Completed)',
+      'Due Date',
+      'Created At',
+      'Updated At',
+    ];
+
+    // Generate CSV rows
+    const rows = risks.map((risk: any) => {
+      const linkedSystems = risk.aiSystemLinks.map((link: any) => link.aiSystem.name).join('; ');
+      const totalActions = risk.actionItems.length;
+      const completedActions = risk.actionItems.filter((a: any) => a.status === 'completed').length;
+
+      return [
+        risk.id,
+        `"${(risk.title || '').replace(/"/g, '""')}"`,
+        risk.category || '',
+        `"${(risk.description || '').replace(/"/g, '""')}"`,
+        risk.likelihood || '',
+        risk.impact || '',
+        risk.riskScore || '',
+        risk.status || '',
+        `"${(risk.mitigationStrategy || '').replace(/"/g, '""')}"`,
+        risk.owner?.fullName || '',
+        `"${linkedSystems}"`,
+        totalActions,
+        completedActions,
+        risk.dueDate ? new Date(risk.dueDate).toISOString().split('T')[0] : '',
+        new Date(risk.createdAt).toISOString().split('T')[0],
+        new Date(risk.updatedAt).toISOString().split('T')[0],
+      ];
+    });
+
+    // Build CSV content
+    const csvContent = [
+      headers.join(','),
+      ...rows.map(row => row.join(',')),
+    ].join('\n');
+
+    // Set headers for CSV download
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="risk-register-${Date.now()}.csv"`);
+    res.send(csvContent);
+  } catch (error) {
+    console.error('Export risks CSV error:', error);
+    res.status(500).json({ message: 'Failed to export risks' });
+  }
+});
+
 // GET /api/risks/:id - Get risk details
 router.get('/:id', async (req: Request, res: Response) => {
   try {

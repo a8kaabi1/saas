@@ -128,6 +128,13 @@ function App() {
             </ProtectedRoute>
           } />
 
+          {/* Risk create - uses same component with auto-open modal */}
+          <Route path="/risks/new" element={
+            <ProtectedRoute>
+              <Risks />
+            </ProtectedRoute>
+          } />
+
           {/* Risk detail view */}
           <Route path="/risks/:id" element={
             <ProtectedRoute>

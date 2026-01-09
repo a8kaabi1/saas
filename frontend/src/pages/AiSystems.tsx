@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 interface AiSystem {
@@ -55,6 +55,8 @@ const deploymentStageLabels: Record<string, string> = {
 
 export function AiSystems() {
   const { user, token, logout } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const canModify = canModifyAiSystems(user?.role);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -67,6 +69,18 @@ export function AiSystems() {
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Create modal state
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    name: '',
+    description: '',
+    deploymentStage: 'research',
+    environment: 'cloud',
+    riskTier: 'medium',
+    isThirdParty: false,
+  });
+  const [creating, setCreating] = useState(false);
 
   // Import modal state
   const [showImportModal, setShowImportModal] = useState(false);
@@ -87,6 +101,61 @@ export function AiSystems() {
       system.deploymentStage.toLowerCase().includes(query)
     );
   });
+
+  // Auto-open create modal when navigating to /ai-systems/new
+  useEffect(() => {
+    if (location.pathname === '/ai-systems/new' && canModify) {
+      setShowCreateModal(true);
+    }
+  }, [location.pathname, canModify]);
+
+  // Close modal handler that also navigates away from /new
+  const handleCloseCreateModal = () => {
+    setShowCreateModal(false);
+    setCreateForm({
+      name: '',
+      description: '',
+      deploymentStage: 'research',
+      environment: 'cloud',
+      riskTier: 'medium',
+      isThirdParty: false,
+    });
+    if (location.pathname === '/ai-systems/new') {
+      navigate('/ai-systems');
+    }
+  };
+
+  // Handle create AI system
+  const handleCreateAiSystem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreating(true);
+    setError('');
+
+    try {
+      const response = await fetch('http://localhost:3001/api/ai-systems', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify(createForm),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to create AI system');
+      }
+
+      setSuccess('AI system created successfully!');
+      handleCloseCreateModal();
+      fetchAiSystems();
+    } catch (err: any) {
+      setError(err.message || 'Failed to create AI system');
+    } finally {
+      setCreating(false);
+    }
+  };
 
   useEffect(() => {
     fetchAiSystems();
@@ -238,6 +307,120 @@ export function AiSystems() {
                 {deleting === deleteConfirm.id ? 'Deleting...' : 'Delete'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create AI System Modal */}
+      {showCreateModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-lg w-full mx-4 shadow-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-gray-900">Add New AI System</h3>
+              <button onClick={handleCloseCreateModal} className="text-gray-400 hover:text-gray-600">
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateAiSystem} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={createForm.name}
+                  onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
+                  placeholder="Enter AI system name"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <textarea
+                  value={createForm.description}
+                  onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
+                  rows={3}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
+                  placeholder="Describe this AI system..."
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Deployment Stage</label>
+                  <select
+                    value={createForm.deploymentStage}
+                    onChange={(e) => setCreateForm({ ...createForm, deploymentStage: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
+                  >
+                    <option value="research">Research</option>
+                    <option value="development">Development</option>
+                    <option value="pilot">Pilot</option>
+                    <option value="production">Production</option>
+                    <option value="deprecated">Deprecated</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Environment</label>
+                  <select
+                    value={createForm.environment}
+                    onChange={(e) => setCreateForm({ ...createForm, environment: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
+                  >
+                    <option value="cloud">Cloud</option>
+                    <option value="on_premise">On Premise</option>
+                    <option value="hybrid">Hybrid</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Risk Tier</label>
+                <select
+                  value={createForm.riskTier}
+                  onChange={(e) => setCreateForm({ ...createForm, riskTier: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="critical">Critical</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={createForm.isThirdParty}
+                    onChange={(e) => setCreateForm({ ...createForm, isThirdParty: e.target.checked })}
+                    className="rounded border-gray-300 text-primary focus:ring-primary"
+                  />
+                  <span className="text-sm font-medium text-gray-700">Third-party AI system</span>
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4">
+                <button
+                  type="button"
+                  onClick={handleCloseCreateModal}
+                  className="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover disabled:opacity-50"
+                >
+                  {creating ? 'Creating...' : 'Create AI System'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

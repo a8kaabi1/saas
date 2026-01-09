@@ -114,6 +114,96 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/vendors/export/csv - Export vendor register as CSV (must be before /:id route)
+router.get('/export/csv', async (req: Request, res: Response) => {
+  try {
+    const vendors = await prisma.vendor.findMany({
+      where: {
+        organizationId: req.user!.organizationId,
+      },
+      include: {
+        aiSystemLinks: {
+          include: {
+            aiSystem: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        },
+        assessments: {
+          select: {
+            id: true,
+            riskLevel: true,
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    // Generate CSV header
+    const headers = [
+      'ID',
+      'Name',
+      'Services Provided',
+      'Category',
+      'Risk Tier',
+      'Contract Start Date',
+      'Contract End Date',
+      'Renewal Terms',
+      'Has DPA',
+      'Status',
+      'Notes',
+      'Linked AI Systems',
+      'Assessments Count',
+      'Latest Risk Level',
+      'Created At',
+      'Updated At',
+    ];
+
+    // Generate CSV rows
+    const rows = vendors.map((vendor: any) => {
+      const linkedSystems = vendor.aiSystemLinks.map((link: any) => link.aiSystem.name).join('; ');
+      const latestAssessment = vendor.assessments[0];
+
+      return [
+        vendor.id,
+        `"${(vendor.name || '').replace(/"/g, '""')}"`,
+        `"${(vendor.servicesProvided || '').replace(/"/g, '""')}"`,
+        vendor.category || '',
+        vendor.riskTier || '',
+        vendor.contractStartDate ? new Date(vendor.contractStartDate).toISOString().split('T')[0] : '',
+        vendor.contractEndDate ? new Date(vendor.contractEndDate).toISOString().split('T')[0] : '',
+        `"${(vendor.renewalTerms || '').replace(/"/g, '""')}"`,
+        vendor.hasDpa ? 'Yes' : 'No',
+        vendor.status || '',
+        `"${(vendor.notes || '').replace(/"/g, '""')}"`,
+        `"${linkedSystems}"`,
+        vendor.assessments.length,
+        latestAssessment?.riskLevel || '',
+        new Date(vendor.createdAt).toISOString().split('T')[0],
+        new Date(vendor.updatedAt).toISOString().split('T')[0],
+      ];
+    });
+
+    // Build CSV content
+    const csvContent = [
+      headers.join(','),
+      ...rows.map(row => row.join(',')),
+    ].join('\n');
+
+    // Set headers for CSV download
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="vendor-register-${Date.now()}.csv"`);
+    res.send(csvContent);
+  } catch (error) {
+    console.error('Export vendors CSV error:', error);
+    res.status(500).json({ message: 'Failed to export vendors' });
+  }
+});
+
 // GET /api/vendors/:id - Get vendor details
 router.get('/:id', async (req: Request, res: Response) => {
   try {
