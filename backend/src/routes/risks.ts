@@ -355,4 +355,104 @@ router.post('/:id/action-items', authorize(...NON_VIEWER_ROLES), async (req: Req
   }
 });
 
+// PUT /api/risks/:id/action-items/:actionItemId - Update an action item
+router.put('/:id/action-items/:actionItemId', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id, actionItemId } = req.params;
+    const { title, description, assigneeId, dueDate, status } = req.body;
+
+    // Verify risk belongs to organization
+    const risk = await prisma.risk.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!risk) {
+      res.status(404).json({ message: 'Risk not found' });
+      return;
+    }
+
+    // Verify action item belongs to this risk
+    const existingItem = await prisma.riskActionItem.findFirst({
+      where: {
+        id: actionItemId,
+        riskId: id,
+      },
+    });
+
+    if (!existingItem) {
+      res.status(404).json({ message: 'Action item not found' });
+      return;
+    }
+
+    const actionItem = await prisma.riskActionItem.update({
+      where: { id: actionItemId },
+      data: {
+        title: title !== undefined ? title : existingItem.title,
+        description: description !== undefined ? description : existingItem.description,
+        assigneeId: assigneeId !== undefined ? (assigneeId || null) : existingItem.assigneeId,
+        dueDate: dueDate !== undefined ? (dueDate ? new Date(dueDate) : null) : existingItem.dueDate,
+        status: status !== undefined ? status : existingItem.status,
+      },
+      include: {
+        assignee: {
+          select: {
+            id: true,
+            fullName: true,
+          },
+        },
+      },
+    });
+
+    res.json({ actionItem });
+  } catch (error) {
+    console.error('Update action item error:', error);
+    res.status(500).json({ message: 'Failed to update action item' });
+  }
+});
+
+// DELETE /api/risks/:id/action-items/:actionItemId - Delete an action item
+router.delete('/:id/action-items/:actionItemId', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id, actionItemId } = req.params;
+
+    // Verify risk belongs to organization
+    const risk = await prisma.risk.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!risk) {
+      res.status(404).json({ message: 'Risk not found' });
+      return;
+    }
+
+    // Verify action item belongs to this risk
+    const existingItem = await prisma.riskActionItem.findFirst({
+      where: {
+        id: actionItemId,
+        riskId: id,
+      },
+    });
+
+    if (!existingItem) {
+      res.status(404).json({ message: 'Action item not found' });
+      return;
+    }
+
+    await prisma.riskActionItem.delete({
+      where: { id: actionItemId },
+    });
+
+    res.json({ message: 'Action item deleted successfully' });
+  } catch (error) {
+    console.error('Delete action item error:', error);
+    res.status(500).json({ message: 'Failed to delete action item' });
+  }
+});
+
 export default router;

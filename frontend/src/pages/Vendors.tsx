@@ -203,6 +203,7 @@ export function Vendors() {
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Risk Tier</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">DPA</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
@@ -231,6 +232,14 @@ export function Vendors() {
                       <span className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${getStatusColor(vendor.status)}`}>
                         {vendor.status.replace('_', ' ')}
                       </span>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <Link
+                        to={`/vendors/${vendor.id}`}
+                        className="text-primary hover:text-primary-hover font-medium"
+                      >
+                        View
+                      </Link>
                     </td>
                   </tr>
                 ))}

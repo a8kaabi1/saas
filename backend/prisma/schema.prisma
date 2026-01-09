@@ -89,6 +89,7 @@ model User {
   vendorAssessments   VendorAssessment[]
   vendorEvidence      VendorEvidence[]
   apiKeysCreated      ApiKey[]
+  linkedPolicyEvidence AuditPolicyEvidence[]
 
   @@map("users")
 }
@@ -417,12 +418,13 @@ model Audit {
   package        Package          @relation(fields: [packageId], references: [id])
   createdBy      User             @relation("AuditCreatedBy", fields: [createdById], references: [id])
   approvedBy     User?            @relation("AuditApprovedBy", fields: [approvedById], references: [id])
-  aiSystems      AuditAiSystem[]
-  frameworks     AuditFramework[]
-  responses      AuditResponse[]
-  evidenceFiles  EvidenceFile[]
-  analysisJobs   AnalysisJob[]
-  certificates   Certificate[]
+  aiSystems        AuditAiSystem[]
+  frameworks       AuditFramework[]
+  responses        AuditResponse[]
+  evidenceFiles    EvidenceFile[]
+  analysisJobs     AnalysisJob[]
+  certificates     Certificate[]
+  policyEvidence   AuditPolicyEvidence[]
 
   @@map("audits")
 }
@@ -532,6 +534,22 @@ model EvidenceControlLink {
   @@map("evidence_control_links")
 }
 
+model AuditPolicyEvidence {
+  id          String   @id @default(uuid())
+  auditId     String   @map("audit_id")
+  policyId    String   @map("policy_id")
+  description String?
+  linkedById  String   @map("linked_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  audit    Audit  @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  policy   Policy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  linkedBy User   @relation(fields: [linkedById], references: [id])
+
+  @@unique([auditId, policyId])
+  @@map("audit_policy_evidence")
+}
+
 // ============================================================
 // Analysis Jobs
 // ============================================================
@@ -633,6 +651,7 @@ model Policy {
   owner           User                   @relation(fields: [ownerId], references: [id])
   versions        PolicyVersion[]
   controlMappings PolicyControlMapping[]
+  auditEvidence   AuditPolicyEvidence[]
 
   @@map("policies")
 }

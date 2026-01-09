@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import prisma from '../utils/prisma';
 import { authenticate, authorize } from '../middleware/auth';
 import puppeteer from 'puppeteer';
+import QRCode from 'qrcode';
 
 // Roles that can issue/revoke certificates (audit_manager and org_admin only)
 const CERTIFICATE_MANAGER_ROLES = ['org_admin', 'audit_manager'] as const;
@@ -210,6 +211,17 @@ router.get('/:id/download', async (req: Request, res: Response) => {
       return res.status(404).json({ message: 'Certificate not found' });
     }
 
+    // Generate QR code with verification URL
+    const verificationUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/verify-certificate/${certificate.certificateNumber}`;
+    const qrCodeDataUrl = await QRCode.toDataURL(verificationUrl, {
+      width: 120,
+      margin: 1,
+      color: {
+        dark: '#1a365d',
+        light: '#ffffff',
+      },
+    });
+
     // Generate HTML for the certificate
     const watermarkStyle = certificate.isTrial
       ? `
@@ -348,6 +360,11 @@ router.get('/:id/download', async (req: Request, res: Response) => {
           </div>
 
           <div class="certificate-number">Certificate No: ${certificate.certificateNumber}</div>
+
+          <div style="margin-top: 30px;">
+            <img src="${qrCodeDataUrl}" alt="Verification QR Code" style="width: 120px; height: 120px;" />
+            <p style="font-size: 10px; color: #64748b; margin-top: 5px;">Scan to verify certificate</p>
+          </div>
 
           ${certificate.isTrial ? '<div class="trial-notice">This is a TRIAL certificate and is not valid for compliance purposes.</div>' : ''}
         </div>

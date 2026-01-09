@@ -1,6 +1,7 @@
 import { useAuth } from '../context/AuthContext';
 import { Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
+import NotificationBell from '../components/NotificationBell';
 
 interface Subscription {
   status: string;
@@ -345,6 +346,7 @@ export function Dashboard() {
               </nav>
             </div>
             <div className="flex items-center gap-4">
+              <NotificationBell />
               <span className="text-sm text-gray-600">
                 {user?.fullName} ({user?.role.replace('_', ' ')})
               </span>

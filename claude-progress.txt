@@ -748,3 +748,118 @@ Percentage: 40.4%
 2. When browser MCP reconnects, verify skipped browser-dependent features
 3. Implement search functionality for AI Systems (would enable #167)
 4. Implement dashboard statistics for real data
+
+---
+
+## Session 9 - Password Change, Session Timeout, Checkout, Certificates, Trial Expiration
+
+### Date: 2026-01-09
+
+### Completed Tasks
+
+#### 1. Password Change Flow (Feature #178)
+- Verified PUT /api/users/password endpoint requires current password
+- Tested password change flow:
+  - Missing current password returns error
+  - Wrong current password returns error
+  - Correct current password successfully updates
+  - Login with new password works
+
+#### 2. Session Timeout Warning Modal (Feature #179)
+- Created SessionTimeoutWarning component
+- Parses JWT to get expiration time
+- Shows warning modal 2 minutes before session expires
+- Countdown timer displayed
+- "Extend Session" button refreshes token via /api/auth/refresh
+- "Logout" button handles manual logout
+- Integrated into App.tsx globally
+
+#### 3. Stripe Checkout Integration (Feature #180)
+- Created POST /api/subscriptions/checkout endpoint
+- Mock mode for development (no real Stripe keys)
+- Returns checkoutUrl, sessionId, package details
+- Updated Billing.tsx with:
+  - Package selection grid
+  - Monthly/Yearly billing toggle
+  - Upgrade button per package
+  - Current plan display with subscription status
+
+#### 4. Trial Certificate Watermarking (Feature #181)
+- Created GET /api/certificates/:id/download endpoint
+- Generates PDF with puppeteer HTML-to-PDF conversion
+- Trial certificates include:
+  - Large diagonal "TRIAL" watermark overlay
+  - Trial notice disclaimer at bottom
+- Certificate creation auto-detects trial subscription
+- Removed manual isTrial parameter from creation endpoint
+
+#### 5. Trial Expiration Read-Only Mode (Feature #182)
+- Created requireActiveSubscription middleware
+- Checks if trial has expired or subscription is cancelled
+- Returns TRIAL_EXPIRED error code for expired trials
+- Protects POST /api/audits endpoint
+- Added isExpired flag to subscription API response
+- Added red "Trial Expired" banner on Dashboard
+- Banner includes upgrade prompt
+
+#### 6. TypeScript Fixes
+- Created vite-env.d.ts for import.meta.env typing
+- Fixed unused variable warnings in AuthContext, Dashboard, Integrations
+
+### Files Created
+- `frontend/src/components/SessionTimeoutWarning.tsx` - Session timeout modal
+- `frontend/src/vite-env.d.ts` - Vite environment types
+
+### Files Modified
+- `backend/src/middleware/auth.ts` - Added requireActiveSubscription middleware
+- `backend/src/routes/subscriptions.ts` - Added checkout endpoint, isExpired flag
+- `backend/src/routes/certificates.ts` - Added PDF download with watermarking
+- `backend/src/routes/audits.ts` - Added subscription check to create
+- `frontend/src/App.tsx` - Added SessionTimeoutWarning component
+- `frontend/src/pages/Dashboard.tsx` - Added expired trial banner
+- `frontend/src/pages/settings/Billing.tsx` - Full billing page with packages
+- `frontend/src/context/AuthContext.tsx` - Fixed unused React import
+
+### Features Verified and Passing
+
+| Feature | Name | Verification Method |
+|---------|------|---------------------|
+| #178 | Password change requires current | API: Full flow with correct/wrong passwords |
+| #179 | Session timeout warning modal | Code review: Component, integration, JWT parsing |
+| #180 | Subscription checkout flow | API: Checkout returns URL, package, price |
+| #181 | Trial certificate watermarking | API: PDF generated with TRIAL watermark |
+| #182 | Trial expiration to read-only | Code/API: Middleware blocks writes, banner shown |
+
+### Feature Statistics
+```
+Total Features: 275
+Passing: 122
+In Progress: 0
+Percentage: 44.4%
+```
+
+### Progress This Session
+- Started: 118 passing (42.9%)
+- Ended: 122 passing (44.4%)
+- Features completed: 5 (#178, #179, #180, #181, #182)
+
+### Git Commits This Session
+1. "Add session timeout warning, Stripe checkout flow, and TypeScript fixes"
+2. "Add certificate PDF generation with trial watermarking"
+3. "Add trial expiration handling with read-only mode"
+
+### Test Users Created
+- pwtest@example.com (org_admin) - PW Test Org
+- checkouttest@example.com (org_admin) - Checkout Test Org
+
+### Session End State
+- Servers: Backend (port 3001) and Frontend (port 5173) running
+- Database: PostgreSQL with test data
+- Git: All changes committed
+- Features: 122/275 passing (44.4%)
+- Browser MCP: Still disconnected
+
+### Next Steps for Future Sessions
+1. Continue with Feature #183: Package limits enforcement
+2. Implement remaining subscription features
+3. When browser MCP reconnects, verify skipped browser-dependent features

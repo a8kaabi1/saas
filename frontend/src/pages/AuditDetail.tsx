@@ -2,6 +2,24 @@ import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
+interface AuditResponse {
+  id: string;
+  questionId: string;
+  responseValue: any;
+  aiScore: number | null;
+  aiFeedback: string | null;
+  aiRecommendations: string[] | null;
+  question: {
+    id: string;
+    questionText: string;
+    category: string;
+    frameworkId: string;
+    framework?: {
+      name: string;
+    };
+  };
+}
+
 interface Audit {
   id: string;
   name: string;
@@ -38,6 +56,7 @@ interface Audit {
       description: string;
     };
   }>;
+  responses: AuditResponse[];
 }
 
 const statusColors: Record<string, string> = {
@@ -69,6 +88,10 @@ export function AuditDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [downloadingReport, setDownloadingReport] = useState(false);
+  const [certificate, setCertificate] = useState<{ id: string; certificateNumber: string } | null>(null);
+  const [downloadingCertificate, setDownloadingCertificate] = useState(false);
+  const [generatingCertificate, setGeneratingCertificate] = useState(false);
 
   const canEditAudit = user?.role === 'org_admin' || user?.role === 'audit_manager';
 
@@ -102,6 +125,32 @@ export function AuditDetail() {
     }
   }, [id, token]);
 
+  // Fetch certificate status when audit is loaded and completed
+  useEffect(() => {
+    const fetchCertificate = async () => {
+      if (!audit || audit.status !== 'completed') return;
+
+      try {
+        const response = await fetch(`http://localhost:3001/api/certificates?auditId=${audit.id}`, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          if (data.certificates && data.certificates.length > 0) {
+            setCertificate(data.certificates[0]);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to fetch certificate:', err);
+      }
+    };
+
+    fetchCertificate();
+  }, [audit, token]);
+
   const handleDelete = async () => {
     if (!confirm('Are you sure you want to delete this audit? This action cannot be undone.')) {
       return;
@@ -124,6 +173,102 @@ export function AuditDetail() {
     } catch (err: any) {
       setError(err.message || 'Failed to delete audit');
       setDeleting(false);
+    }
+  };
+
+  const handleDownloadReport = async () => {
+    setDownloadingReport(true);
+    try {
+      const response = await fetch(`http://localhost:3001/api/reports/audit/${id}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to download report');
+      }
+
+      // Get the blob from response
+      const blob = await response.blob();
+
+      // Create download link
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `audit-report-${audit?.name.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase() || 'report'}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err: any) {
+      setError(err.message || 'Failed to download report');
+    } finally {
+      setDownloadingReport(false);
+    }
+  };
+
+  const handleGenerateCertificate = async () => {
+    if (!audit || !audit.certificationLevel) return;
+
+    setGeneratingCertificate(true);
+    try {
+      const response = await fetch('http://localhost:3001/api/certificates', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          auditId: audit.id,
+          certificationLevel: audit.certificationLevel,
+          frameworks: audit.frameworks.map((f) => f.framework.name),
+          aiSystems: audit.aiSystems.map((s) => s.aiSystem.name),
+          overallScore: audit.overallScore,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to generate certificate');
+      }
+
+      const data = await response.json();
+      setCertificate(data.certificate);
+    } catch (err: any) {
+      setError(err.message || 'Failed to generate certificate');
+    } finally {
+      setGeneratingCertificate(false);
+    }
+  };
+
+  const handleDownloadCertificate = async () => {
+    if (!certificate) return;
+
+    setDownloadingCertificate(true);
+    try {
+      const response = await fetch(`http://localhost:3001/api/certificates/${certificate.id}/download`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to download certificate');
+      }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${certificate.certificateNumber}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err: any) {
+      setError(err.message || 'Failed to download certificate');
+    } finally {
+      setDownloadingCertificate(false);
     }
   };
 
@@ -209,29 +354,72 @@ export function AuditDetail() {
             Back to Audits
           </Link>
 
-          {canEditAudit && (
-            <div className="flex items-center gap-3">
-              <Link
-                to={`/audits/${id}/edit`}
-                className="inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
-              >
-                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                </svg>
-                Edit
-              </Link>
+          <div className="flex items-center gap-3">
+            {/* Certificate Buttons - for completed audits with certification level */}
+            {(audit.status === 'completed' || audit.status === 'archived') && audit.certificationLevel && (
+              certificate ? (
+                <button
+                  onClick={handleDownloadCertificate}
+                  disabled={downloadingCertificate}
+                  className="inline-flex items-center px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors disabled:opacity-50"
+                >
+                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+                  </svg>
+                  {downloadingCertificate ? 'Downloading...' : 'Download Certificate'}
+                </button>
+              ) : (
+                <button
+                  onClick={handleGenerateCertificate}
+                  disabled={generatingCertificate}
+                  className="inline-flex items-center px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors disabled:opacity-50"
+                >
+                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+                  </svg>
+                  {generatingCertificate ? 'Generating...' : 'Generate Certificate'}
+                </button>
+              )
+            )}
+
+            {/* Download Report Button - available for all completed/archived audits */}
+            {(audit.status === 'completed' || audit.status === 'archived') && (
               <button
-                onClick={handleDelete}
-                disabled={deleting}
-                className="inline-flex items-center px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                onClick={handleDownloadReport}
+                disabled={downloadingReport}
+                className="inline-flex items-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50"
               >
                 <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
-                {deleting ? 'Deleting...' : 'Delete'}
+                {downloadingReport ? 'Generating...' : 'Download Report'}
               </button>
-            </div>
-          )}
+            )}
+
+            {canEditAudit && (
+              <>
+                <Link
+                  to={`/audits/${id}/edit`}
+                  className="inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
+                >
+                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                  </svg>
+                  Edit
+                </Link>
+                <button
+                  onClick={handleDelete}
+                  disabled={deleting}
+                  className="inline-flex items-center px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                >
+                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                  {deleting ? 'Deleting...' : 'Delete'}
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Audit Header */}
@@ -331,6 +519,100 @@ export function AuditDetail() {
             )}
           </div>
         </div>
+
+        {/* Gaps and Recommendations - Show for completed/archived audits */}
+        {(audit.status === 'completed' || audit.status === 'archived') && (
+          <>
+            {/* Gaps Section */}
+            {(() => {
+              // Filter responses with low scores (below 70%) as gaps
+              const gaps = audit.responses?.filter(r => r.aiScore !== null && Number(r.aiScore) < 70) || [];
+              const sortedGaps = [...gaps].sort((a, b) => (Number(a.aiScore) || 0) - (Number(b.aiScore) || 0));
+
+              return sortedGaps.length > 0 ? (
+                <div className="mt-6 bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+                    <svg className="w-5 h-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                    Identified Gaps ({sortedGaps.length})
+                  </h3>
+                  <div className="space-y-4">
+                    {sortedGaps.map((gap) => (
+                      <div key={gap.id} className="p-4 bg-red-50 border border-red-200 rounded-lg">
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <h4 className="font-medium text-gray-900">{gap.question.questionText}</h4>
+                            <p className="text-sm text-gray-500 mt-1">Category: {gap.question.category}</p>
+                            {gap.aiFeedback && (
+                              <p className="text-sm text-gray-700 mt-2">{gap.aiFeedback}</p>
+                            )}
+                          </div>
+                          <div className="ml-4 flex-shrink-0">
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-medium ${
+                              Number(gap.aiScore) < 40 ? 'bg-red-100 text-red-800' :
+                              Number(gap.aiScore) < 70 ? 'bg-yellow-100 text-yellow-800' :
+                              'bg-green-100 text-green-800'
+                            }`}>
+                              {Math.round(Number(gap.aiScore))}%
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null;
+            })()}
+
+            {/* Recommendations Section */}
+            {(() => {
+              // Collect all recommendations from responses
+              const recommendations: { question: string; recommendations: string[] }[] = [];
+              audit.responses?.forEach(r => {
+                if (r.aiRecommendations && Array.isArray(r.aiRecommendations) && r.aiRecommendations.length > 0) {
+                  recommendations.push({
+                    question: r.question.questionText,
+                    recommendations: r.aiRecommendations
+                  });
+                }
+              });
+
+              return recommendations.length > 0 ? (
+                <div className="mt-6 bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+                    <svg className="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                    </svg>
+                    Recommendations
+                  </h3>
+                  <div className="space-y-4">
+                    {recommendations.map((rec, index) => (
+                      <div key={index} className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                        <h4 className="font-medium text-gray-900 text-sm mb-2">{rec.question}</h4>
+                        <ul className="space-y-2">
+                          {rec.recommendations.map((item, i) => (
+                            <li key={i} className="flex items-start gap-2 text-sm text-gray-700">
+                              <svg className="w-4 h-4 text-blue-500 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                              </svg>
+                              {item}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-6 bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-2">Recommendations</h3>
+                  <p className="text-gray-500">No specific recommendations were generated for this audit.</p>
+                </div>
+              );
+            })()}
+          </>
+        )}
 
         {/* Actions */}
         {audit.status === 'draft' && canEditAudit && (

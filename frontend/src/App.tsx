@@ -22,8 +22,13 @@ import { AuditNew } from './pages/AuditNew';
 import { AuditDetail } from './pages/AuditDetail';
 import { AuditEdit } from './pages/AuditEdit';
 import { RiskDetail } from './pages/RiskDetail';
+import { VendorDetail } from './pages/VendorDetail';
 import { Landing } from './pages/Landing';
 import { Pricing } from './pages/Pricing';
+import { VerifyCertificate } from './pages/VerifyCertificate';
+import { Policies } from './pages/Policies';
+import { PolicyNew } from './pages/PolicyNew';
+import { PolicyDetail } from './pages/PolicyDetail';
 import { SessionTimeoutWarning } from './components/SessionTimeoutWarning';
 
 // Admin-only roles
@@ -41,6 +46,8 @@ function App() {
           {/* Public routes */}
           <Route path="/" element={<Landing />} />
           <Route path="/pricing" element={<Pricing />} />
+          <Route path="/verify-certificate" element={<VerifyCertificate />} />
+          <Route path="/verify-certificate/:certNumber" element={<VerifyCertificate />} />
 
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
@@ -96,7 +103,19 @@ function App() {
 
           <Route path="/policies" element={
             <ProtectedRoute>
-              <div className="p-8">Policies Page (Coming Soon)</div>
+              <Policies />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/policies/new" element={
+            <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
+              <PolicyNew />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/policies/:id" element={
+            <ProtectedRoute>
+              <PolicyDetail />
             </ProtectedRoute>
           } />
 
@@ -116,6 +135,13 @@ function App() {
           <Route path="/vendors" element={
             <ProtectedRoute>
               <Vendors />
+            </ProtectedRoute>
+          } />
+
+          {/* Vendor detail view */}
+          <Route path="/vendors/:id" element={
+            <ProtectedRoute>
+              <VendorDetail />
             </ProtectedRoute>
           } />
 

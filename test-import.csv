@@ -1,0 +1,4 @@
+name,description,systemOwner,businessUnit,deploymentStage,environment,riskTier,euAiActCategory
+Test AI System 1,Automated document processing system,John Doe,Legal,production,cloud,medium,limited
+Test AI System 2,Customer service chatbot,Jane Smith,Support,pilot,cloud,low,minimal
+Test AI System 3,Fraud detection model,Bob Wilson,Finance,production,on_premise,high,high_risk

@@ -160,17 +160,6 @@ export function AuditNew() {
     }
   };
 
-  const getFeatures = (pkg: Package): string[] => {
-    if (Array.isArray(pkg.features)) {
-      return pkg.features;
-    }
-    try {
-      return JSON.parse(pkg.features);
-    } catch {
-      return [];
-    }
-  };
-
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -276,7 +265,6 @@ export function AuditNew() {
 
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
               {packages.map((pkg) => {
-                const features = getFeatures(pkg);
                 const isSelected = selectedPackageId === pkg.id;
 
                 return (

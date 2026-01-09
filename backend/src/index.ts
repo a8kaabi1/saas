@@ -21,6 +21,10 @@ import packagesRoutes from './routes/packages';
 import frameworksRoutes from './routes/frameworks';
 import subscriptionsRoutes from './routes/subscriptions';
 import dashboardRoutes from './routes/dashboard';
+import reportsRoutes from './routes/reports';
+import publicRoutes from './routes/public';
+import policiesRoutes from './routes/policies';
+import notificationsRoutes from './routes/notifications';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -65,6 +69,12 @@ app.use('/api/packages', packagesRoutes);
 app.use('/api/frameworks', frameworksRoutes);
 app.use('/api/subscriptions', subscriptionsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/reports', reportsRoutes);
+app.use('/api/policies', policiesRoutes);
+app.use('/api/notifications', notificationsRoutes);
+
+// Public routes (no authentication required)
+app.use('/api/public', publicRoutes);
 
 // 404 handler
 app.use((req, res) => {

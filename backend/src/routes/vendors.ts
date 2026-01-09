@@ -1,6 +1,50 @@
 import { Router, Request, Response } from 'express';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
 import prisma from '../utils/prisma';
 import { authenticate, authorize } from '../middleware/auth';
+
+// Configure multer for evidence file upload
+const uploadDir = path.join(__dirname, '../../uploads/vendor-evidence');
+// Ensure upload directory exists
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    cb(null, uploadDir);
+  },
+  filename: (_req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, uniqueSuffix + '-' + file.originalname);
+  }
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+  fileFilter: (_req, file, cb) => {
+    // Allow common document types
+    const allowedTypes = [
+      'application/pdf',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/msword',
+      'application/vnd.ms-excel',
+      'image/png',
+      'image/jpeg',
+      'text/plain',
+      'text/csv'
+    ];
+    if (allowedTypes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid file type. Allowed: PDF, DOCX, XLSX, DOC, XLS, PNG, JPG, TXT, CSV'));
+    }
+  }
+});
 
 // Non-viewer roles that can modify vendors
 const NON_VIEWER_ROLES = ['org_admin', 'audit_manager', 'contributor', 'risk_vendor_manager'] as const;
@@ -73,6 +117,14 @@ router.get('/:id', async (req: Request, res: Response) => {
           },
         },
         evidence: {
+          include: {
+            uploadedBy: {
+              select: {
+                id: true,
+                fullName: true,
+              },
+            },
+          },
           orderBy: {
             createdAt: 'desc',
           },
@@ -295,6 +347,301 @@ router.delete('/:id', authorize(...NON_VIEWER_ROLES), async (req: Request, res: 
   } catch (error) {
     console.error('Delete vendor error:', error);
     res.status(500).json({ message: 'Failed to delete vendor' });
+  }
+});
+
+// GET /api/vendors/:id/assessments - Get assessments for a vendor
+router.get('/:id/assessments', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    // Verify vendor belongs to organization
+    const vendor = await prisma.vendor.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!vendor) {
+      res.status(404).json({ message: 'Vendor not found' });
+      return;
+    }
+
+    const assessments = await prisma.vendorAssessment.findMany({
+      where: { vendorId: id },
+      include: {
+        assessedBy: {
+          select: {
+            id: true,
+            fullName: true,
+          },
+        },
+      },
+      orderBy: {
+        assessmentDate: 'desc',
+      },
+    });
+
+    res.json({ assessments });
+  } catch (error) {
+    console.error('Get vendor assessments error:', error);
+    res.status(500).json({ message: 'Failed to get vendor assessments' });
+  }
+});
+
+// POST /api/vendors/:id/assessments - Create vendor assessment
+router.post('/:id/assessments', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { score, riskLevel, findings } = req.body;
+
+    if (score === undefined || !riskLevel) {
+      res.status(400).json({ message: 'Score and risk level are required' });
+      return;
+    }
+
+    // Verify vendor belongs to organization
+    const vendor = await prisma.vendor.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!vendor) {
+      res.status(404).json({ message: 'Vendor not found' });
+      return;
+    }
+
+    // Create assessment
+    const assessment = await prisma.vendorAssessment.create({
+      data: {
+        vendorId: id,
+        assessmentDate: new Date(),
+        score,
+        riskLevel,
+        findings: findings || null,
+        assessedById: req.user!.id,
+      },
+      include: {
+        assessedBy: {
+          select: {
+            id: true,
+            fullName: true,
+          },
+        },
+      },
+    });
+
+    // Update vendor risk tier to match latest assessment
+    await prisma.vendor.update({
+      where: { id },
+      data: { riskTier: riskLevel },
+    });
+
+    res.status(201).json({ assessment, message: 'Assessment created successfully' });
+  } catch (error) {
+    console.error('Create vendor assessment error:', error);
+    res.status(500).json({ message: 'Failed to create vendor assessment' });
+  }
+});
+
+// GET /api/vendors/:id/evidence - Get evidence files for a vendor
+router.get('/:id/evidence', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    // Verify vendor belongs to organization
+    const vendor = await prisma.vendor.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!vendor) {
+      res.status(404).json({ message: 'Vendor not found' });
+      return;
+    }
+
+    const evidence = await prisma.vendorEvidence.findMany({
+      where: { vendorId: id },
+      include: {
+        uploadedBy: {
+          select: {
+            id: true,
+            fullName: true,
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    res.json({ evidence });
+  } catch (error) {
+    console.error('Get vendor evidence error:', error);
+    res.status(500).json({ message: 'Failed to get vendor evidence' });
+  }
+});
+
+// POST /api/vendors/:id/evidence - Upload evidence file for a vendor
+router.post('/:id/evidence', authorize(...NON_VIEWER_ROLES), upload.single('file'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { description } = req.body;
+    const file = req.file;
+
+    if (!file) {
+      res.status(400).json({ message: 'No file uploaded' });
+      return;
+    }
+
+    // Verify vendor belongs to organization
+    const vendor = await prisma.vendor.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!vendor) {
+      // Clean up uploaded file
+      if (file.path) {
+        fs.unlinkSync(file.path);
+      }
+      res.status(404).json({ message: 'Vendor not found' });
+      return;
+    }
+
+    // Create evidence record
+    const evidence = await prisma.vendorEvidence.create({
+      data: {
+        vendorId: id,
+        fileName: file.originalname,
+        fileType: file.mimetype,
+        storageKey: file.filename,
+        description: description || null,
+        uploadedById: req.user!.id,
+      },
+      include: {
+        uploadedBy: {
+          select: {
+            id: true,
+            fullName: true,
+          },
+        },
+      },
+    });
+
+    res.status(201).json({ evidence, message: 'Evidence uploaded successfully' });
+  } catch (error) {
+    console.error('Upload vendor evidence error:', error);
+    // Clean up uploaded file on error
+    if (req.file?.path) {
+      try {
+        fs.unlinkSync(req.file.path);
+      } catch {}
+    }
+    res.status(500).json({ message: 'Failed to upload vendor evidence' });
+  }
+});
+
+// GET /api/vendors/:id/evidence/:evidenceId/download - Download evidence file
+router.get('/:id/evidence/:evidenceId/download', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id, evidenceId } = req.params;
+
+    // Verify vendor belongs to organization
+    const vendor = await prisma.vendor.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!vendor) {
+      res.status(404).json({ message: 'Vendor not found' });
+      return;
+    }
+
+    // Get evidence record
+    const evidence = await prisma.vendorEvidence.findFirst({
+      where: {
+        id: evidenceId,
+        vendorId: id,
+      },
+    });
+
+    if (!evidence) {
+      res.status(404).json({ message: 'Evidence not found' });
+      return;
+    }
+
+    const filePath = path.join(uploadDir, evidence.storageKey);
+
+    if (!fs.existsSync(filePath)) {
+      res.status(404).json({ message: 'File not found on server' });
+      return;
+    }
+
+    res.setHeader('Content-Disposition', `attachment; filename="${evidence.fileName}"`);
+    res.setHeader('Content-Type', evidence.fileType);
+    res.sendFile(filePath);
+  } catch (error) {
+    console.error('Download vendor evidence error:', error);
+    res.status(500).json({ message: 'Failed to download evidence' });
+  }
+});
+
+// DELETE /api/vendors/:id/evidence/:evidenceId - Delete evidence file
+router.delete('/:id/evidence/:evidenceId', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id, evidenceId } = req.params;
+
+    // Verify vendor belongs to organization
+    const vendor = await prisma.vendor.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!vendor) {
+      res.status(404).json({ message: 'Vendor not found' });
+      return;
+    }
+
+    // Get evidence record
+    const evidence = await prisma.vendorEvidence.findFirst({
+      where: {
+        id: evidenceId,
+        vendorId: id,
+      },
+    });
+
+    if (!evidence) {
+      res.status(404).json({ message: 'Evidence not found' });
+      return;
+    }
+
+    // Delete file from disk
+    const filePath = path.join(uploadDir, evidence.storageKey);
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+
+    // Delete database record
+    await prisma.vendorEvidence.delete({
+      where: { id: evidenceId },
+    });
+
+    res.json({ message: 'Evidence deleted successfully' });
+  } catch (error) {
+    console.error('Delete vendor evidence error:', error);
+    res.status(500).json({ message: 'Failed to delete evidence' });
   }
 });
 

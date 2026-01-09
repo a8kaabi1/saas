@@ -55,6 +55,53 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/ai-systems/export - Export AI systems to CSV (must be before /:id route)
+router.get('/export', async (req: Request, res: Response) => {
+  try {
+    const aiSystems = await prisma.aiSystem.findMany({
+      where: {
+        organizationId: req.user!.organizationId,
+      },
+      orderBy: {
+        name: 'asc',
+      },
+    });
+
+    // Build CSV headers
+    const headers = [
+      'name', 'description', 'systemOwner', 'businessUnit', 'deploymentStage',
+      'environment', 'isThirdParty', 'vendorName', 'modelProvider', 'modelVersion',
+      'dataSourcesDescription', 'dataSensitivity', 'riskTier', 'euAiActCategory',
+      'impactDomain', 'lifecycleStatus', 'startDate',
+    ];
+
+    // Build CSV content
+    const rows = aiSystems.map((system: any) => {
+      return headers.map(header => {
+        let value = system[header];
+        if (value === null || value === undefined) return '';
+        if (value instanceof Date) return value.toISOString().split('T')[0];
+        if (typeof value === 'boolean') return value ? 'true' : 'false';
+        // Escape quotes and wrap in quotes if contains comma or quotes
+        const strValue = String(value);
+        if (strValue.includes(',') || strValue.includes('"') || strValue.includes('\n')) {
+          return `"${strValue.replace(/"/g, '""')}"`;
+        }
+        return strValue;
+      }).join(',');
+    });
+
+    const csvContent = [headers.join(','), ...rows].join('\n');
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename="ai-systems-export.csv"');
+    res.send(csvContent);
+  } catch (error) {
+    console.error('Export AI systems error:', error);
+    res.status(500).json({ message: 'Failed to export AI systems' });
+  }
+});
+
 // GET /api/ai-systems/:id - Get AI system details
 router.get('/:id', async (req: Request, res: Response) => {
   try {
@@ -91,6 +138,21 @@ router.get('/:id', async (req: Request, res: Response) => {
                 id: true,
                 name: true,
                 category: true,
+                status: true,
+              },
+            },
+          },
+        },
+        riskAiSystemLinks: {
+          include: {
+            risk: {
+              select: {
+                id: true,
+                title: true,
+                category: true,
+                likelihood: true,
+                impact: true,
+                riskScore: true,
                 status: true,
               },
             },
@@ -489,52 +551,5 @@ function buildAiSystemData(record: any): { data?: any; error?: string } {
 
   return { data };
 }
-
-// GET /api/ai-systems/export - Export AI systems to CSV
-router.get('/export', async (req: Request, res: Response) => {
-  try {
-    const aiSystems = await prisma.aiSystem.findMany({
-      where: {
-        organizationId: req.user!.organizationId,
-      },
-      orderBy: {
-        name: 'asc',
-      },
-    });
-
-    // Build CSV headers
-    const headers = [
-      'name', 'description', 'systemOwner', 'businessUnit', 'deploymentStage',
-      'environment', 'isThirdParty', 'vendorName', 'modelProvider', 'modelVersion',
-      'dataSourcesDescription', 'dataSensitivity', 'riskTier', 'euAiActCategory',
-      'impactDomain', 'lifecycleStatus', 'startDate',
-    ];
-
-    // Build CSV content
-    const rows = aiSystems.map(system => {
-      return headers.map(header => {
-        let value = (system as any)[header];
-        if (value === null || value === undefined) return '';
-        if (value instanceof Date) return value.toISOString().split('T')[0];
-        if (typeof value === 'boolean') return value ? 'true' : 'false';
-        // Escape quotes and wrap in quotes if contains comma or quotes
-        const strValue = String(value);
-        if (strValue.includes(',') || strValue.includes('"') || strValue.includes('\n')) {
-          return `"${strValue.replace(/"/g, '""')}"`;
-        }
-        return strValue;
-      }).join(',');
-    });
-
-    const csvContent = [headers.join(','), ...rows].join('\n');
-
-    res.setHeader('Content-Type', 'text/csv');
-    res.setHeader('Content-Disposition', 'attachment; filename="ai-systems-export.csv"');
-    res.send(csvContent);
-  } catch (error) {
-    console.error('Export AI systems error:', error);
-    res.status(500).json({ message: 'Failed to export AI systems' });
-  }
-});
 
 export default router;
