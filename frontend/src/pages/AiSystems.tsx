@@ -117,7 +117,7 @@ export function AiSystems() {
   }, [searchParams]);
 
   // Update URL when filters change
-  const updateFiltersInUrl = useCallback((search: string, riskTier: string, stage: string) => {
+  const updateFiltersInUrl = useCallback((search: string, riskTier: string, stage: string, page: number = 1) => {
     const newParams = new URLSearchParams();
     if (search) {
       newParams.set('search', search);
@@ -128,25 +128,31 @@ export function AiSystems() {
     if (stage !== 'all') {
       newParams.set('stage', stage);
     }
+    if (page > 1) {
+      newParams.set('page', page.toString());
+    }
     setSearchParams(newParams, { replace: true });
   }, [setSearchParams]);
 
   // Handler for search query change
   const handleSearchChange = (value: string) => {
     setSearchQuery(value);
-    updateFiltersInUrl(value, riskTierFilter, deploymentStageFilter);
+    setCurrentPage(1); // Reset to page 1 on search
+    updateFiltersInUrl(value, riskTierFilter, deploymentStageFilter, 1);
   };
 
   // Handler for risk tier filter change
   const handleRiskTierChange = (value: string) => {
     setRiskTierFilter(value);
-    updateFiltersInUrl(searchQuery, value, deploymentStageFilter);
+    setCurrentPage(1); // Reset to page 1 on filter change
+    updateFiltersInUrl(searchQuery, value, deploymentStageFilter, 1);
   };
 
   // Handler for deployment stage filter change
   const handleDeploymentStageChange = (value: string) => {
     setDeploymentStageFilter(value);
-    updateFiltersInUrl(searchQuery, riskTierFilter, value);
+    setCurrentPage(1); // Reset to page 1 on filter change
+    updateFiltersInUrl(searchQuery, riskTierFilter, value, 1);
   };
 
   // Handler for clearing all filters
@@ -154,13 +160,31 @@ export function AiSystems() {
     setSearchQuery('');
     setRiskTierFilter('all');
     setDeploymentStageFilter('all');
+    setCurrentPage(1);
     setSearchParams({}, { replace: true });
+  };
+
+  // Handler for page change
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+    updateFiltersInUrl(searchQuery, riskTierFilter, deploymentStageFilter, page);
+    // Scroll to top of table
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Sort state
   type SortField = 'name' | 'deploymentStage' | 'riskTier' | 'createdAt';
   const [sortField, setSortField] = useState<SortField>('createdAt');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
+  // Pagination state
+  const ITEMS_PER_PAGE = 10;
+  const getInitialPage = useCallback(() => {
+    const pageParam = searchParams.get('page');
+    const page = pageParam ? parseInt(pageParam, 10) : 1;
+    return isNaN(page) || page < 1 ? 1 : page;
+  }, [searchParams]);
+  const [currentPage, setCurrentPage] = useState(getInitialPage);
 
   // Create modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -197,7 +221,7 @@ export function AiSystems() {
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
 
   // Filter and sort AI systems
-  const filteredAiSystems = aiSystems
+  const filteredAndSortedSystems = aiSystems
     .filter((system) => {
       // Apply risk tier filter
       if (riskTierFilter !== 'all' && system.riskTier !== riskTierFilter) {
@@ -240,6 +264,21 @@ export function AiSystems() {
       }
       return sortDirection === 'asc' ? comparison : -comparison;
     });
+
+  // Pagination calculations
+  const totalItems = filteredAndSortedSystems.length;
+  const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE);
+  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+  const endIndex = startIndex + ITEMS_PER_PAGE;
+  const filteredAiSystems = filteredAndSortedSystems.slice(startIndex, endIndex);
+
+  // Ensure current page is valid when filtered results change
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages);
+      updateFiltersInUrl(searchQuery, riskTierFilter, deploymentStageFilter, totalPages);
+    }
+  }, [totalPages, currentPage, searchQuery, riskTierFilter, deploymentStageFilter, updateFiltersInUrl]);
 
   // Handle column header click for sorting
   const handleSort = (field: SortField) => {
@@ -836,6 +875,7 @@ export function AiSystems() {
                 <Link to="/policies" className="text-sm font-medium text-gray-600 hover:text-gray-900">Policies</Link>
                 <Link to="/risks" className="text-sm font-medium text-gray-600 hover:text-gray-900">Risks</Link>
                 <Link to="/vendors" className="text-sm font-medium text-gray-600 hover:text-gray-900">Vendors</Link>
+                <Link to="/reports" className="text-sm font-medium text-gray-600 hover:text-gray-900">Reports</Link>
               </nav>
             </div>
             <div className="flex items-center gap-4">
@@ -985,7 +1025,12 @@ export function AiSystems() {
 
           {(searchQuery || riskTierFilter !== 'all' || deploymentStageFilter !== 'all') && (
             <p className="mt-2 text-sm text-gray-500">
-              Showing {filteredAiSystems.length} of {aiSystems.length} systems
+              Showing {startIndex + 1}-{Math.min(endIndex, totalItems)} of {totalItems} filtered systems (total: {aiSystems.length})
+            </p>
+          )}
+          {!(searchQuery || riskTierFilter !== 'all' || deploymentStageFilter !== 'all') && totalItems > ITEMS_PER_PAGE && (
+            <p className="mt-2 text-sm text-gray-500">
+              Showing {startIndex + 1}-{Math.min(endIndex, totalItems)} of {totalItems} systems
             </p>
           )}
         </div>
@@ -1186,6 +1231,100 @@ export function AiSystems() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="mt-6 flex items-center justify-between">
+            <div className="text-sm text-gray-700">
+              Showing <span className="font-medium">{startIndex + 1}</span> to{' '}
+              <span className="font-medium">{Math.min(endIndex, totalItems)}</span> of{' '}
+              <span className="font-medium">{totalItems}</span> results
+            </div>
+            <nav className="flex items-center gap-1" aria-label="Pagination">
+              {/* Previous Button */}
+              <button
+                onClick={() => handlePageChange(currentPage - 1)}
+                disabled={currentPage === 1}
+                className={`relative inline-flex items-center px-3 py-2 text-sm font-medium rounded-md ${
+                  currentPage === 1
+                    ? 'text-gray-300 cursor-not-allowed'
+                    : 'text-gray-700 hover:bg-gray-100'
+                }`}
+                aria-label="Previous page"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                </svg>
+                <span className="sr-only">Previous</span>
+              </button>
+
+              {/* Page Numbers */}
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => {
+                // Show first page, last page, current page, and pages around current
+                const showPage =
+                  page === 1 ||
+                  page === totalPages ||
+                  (page >= currentPage - 1 && page <= currentPage + 1);
+
+                // Show ellipsis
+                const showEllipsisBefore = page === currentPage - 1 && currentPage > 3;
+                const showEllipsisAfter = page === currentPage + 1 && currentPage < totalPages - 2;
+
+                if (!showPage && page !== 2 && page !== totalPages - 1) {
+                  return null;
+                }
+
+                if (page === 2 && currentPage > 4) {
+                  return (
+                    <span key={page} className="px-2 text-gray-500">
+                      ...
+                    </span>
+                  );
+                }
+
+                if (page === totalPages - 1 && currentPage < totalPages - 3) {
+                  return (
+                    <span key={page} className="px-2 text-gray-500">
+                      ...
+                    </span>
+                  );
+                }
+
+                return (
+                  <button
+                    key={page}
+                    onClick={() => handlePageChange(page)}
+                    className={`relative inline-flex items-center px-4 py-2 text-sm font-medium rounded-md ${
+                      page === currentPage
+                        ? 'bg-primary text-white'
+                        : 'text-gray-700 hover:bg-gray-100'
+                    }`}
+                    aria-current={page === currentPage ? 'page' : undefined}
+                  >
+                    {page}
+                  </button>
+                );
+              })}
+
+              {/* Next Button */}
+              <button
+                onClick={() => handlePageChange(currentPage + 1)}
+                disabled={currentPage === totalPages}
+                className={`relative inline-flex items-center px-3 py-2 text-sm font-medium rounded-md ${
+                  currentPage === totalPages
+                    ? 'text-gray-300 cursor-not-allowed'
+                    : 'text-gray-700 hover:bg-gray-100'
+                }`}
+                aria-label="Next page"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+                <span className="sr-only">Next</span>
+              </button>
+            </nav>
           </div>
         )}
       </main>

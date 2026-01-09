@@ -1,7 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Breadcrumb } from '../components/Breadcrumb';
+
+type TabType = 'details' | 'evidence' | 'assessments';
+const VALID_TABS: TabType[] = ['details', 'evidence', 'assessments'];
 
 interface VendorEvidence {
   id: string;
@@ -60,12 +63,20 @@ const canModifyVendors = (role: string | undefined): boolean => {
 export function VendorDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, token } = useAuth();
   const [vendor, setVendor] = useState<Vendor | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'details' | 'evidence' | 'assessments'>('details');
+
+  // Initialize active tab from URL
+  const getInitialTab = useCallback((): TabType => {
+    const tabParam = searchParams.get('tab') as TabType;
+    return tabParam && VALID_TABS.includes(tabParam) ? tabParam : 'details';
+  }, [searchParams]);
+
+  const [activeTab, setActiveTab] = useState<TabType>(getInitialTab);
   const [uploading, setUploading] = useState(false);
   const [uploadDescription, setUploadDescription] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -73,6 +84,27 @@ export function VendorDetail() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   const canModify = canModifyVendors(user?.role);
+
+  // Sync tab state with URL
+  const handleTabChange = (tab: TabType) => {
+    setActiveTab(tab);
+    if (tab === 'details') {
+      // Remove tab param for default tab
+      setSearchParams({}, { replace: true });
+    } else {
+      setSearchParams({ tab }, { replace: true });
+    }
+  };
+
+  // Sync URL changes to state
+  useEffect(() => {
+    const tabParam = searchParams.get('tab') as TabType;
+    if (tabParam && VALID_TABS.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam);
+    } else if (!tabParam && activeTab !== 'details') {
+      setActiveTab('details');
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     if (id) {
@@ -286,6 +318,7 @@ export function VendorDetail() {
                 <Link to="/policies" className="text-sm font-medium text-gray-600 hover:text-gray-900">Policies</Link>
                 <Link to="/risks" className="text-sm font-medium text-gray-600 hover:text-gray-900">Risks</Link>
                 <Link to="/vendors" className="text-sm font-medium text-gray-900">Vendors</Link>
+                <Link to="/reports" className="text-sm font-medium text-gray-600 hover:text-gray-900">Reports</Link>
               </nav>
             </div>
             <div className="flex items-center gap-4">
@@ -358,7 +391,7 @@ export function VendorDetail() {
           <div className="border-b border-gray-200">
             <nav className="flex -mb-px">
               <button
-                onClick={() => setActiveTab('details')}
+                onClick={() => handleTabChange('details')}
                 className={`px-6 py-3 text-sm font-medium border-b-2 ${
                   activeTab === 'details'
                     ? 'border-primary text-primary'
@@ -368,7 +401,7 @@ export function VendorDetail() {
                 Details
               </button>
               <button
-                onClick={() => setActiveTab('evidence')}
+                onClick={() => handleTabChange('evidence')}
                 className={`px-6 py-3 text-sm font-medium border-b-2 ${
                   activeTab === 'evidence'
                     ? 'border-primary text-primary'
@@ -378,7 +411,7 @@ export function VendorDetail() {
                 Evidence ({vendor.evidence?.length || 0})
               </button>
               <button
-                onClick={() => setActiveTab('assessments')}
+                onClick={() => handleTabChange('assessments')}
                 className={`px-6 py-3 text-sm font-medium border-b-2 ${
                   activeTab === 'assessments'
                     ? 'border-primary text-primary'
