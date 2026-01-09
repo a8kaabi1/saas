@@ -8,6 +8,7 @@ export function Organization() {
   const navigate = useNavigate();
   const [orgName, setOrgName] = useState(user?.organizationName || '');
   const [logoUrl, setLogoUrl] = useState('');
+  const [publicRegistryOptIn, setPublicRegistryOptIn] = useState(true);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -28,6 +29,7 @@ export function Organization() {
           const data = await response.json();
           setOrgName(data.organization.name || '');
           setLogoUrl(data.organization.logoUrl || '');
+          setPublicRegistryOptIn(data.organization.publicRegistryOptIn ?? true);
         }
       } catch (error) {
         console.error('Failed to fetch organization:', error);
@@ -52,7 +54,7 @@ export function Organization() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify({ name: orgName, logoUrl: logoUrl || null }),
+        body: JSON.stringify({ name: orgName, logoUrl: logoUrl || null, publicRegistryOptIn }),
       });
 
       const data = await response.json();
@@ -262,6 +264,35 @@ export function Organization() {
                   )}
                 </form>
               )}
+            </div>
+
+            {/* Privacy Settings */}
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Privacy Settings</h3>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-medium text-gray-900">Public Certificate Registry</p>
+                    <p className="text-sm text-gray-600">
+                      When enabled, your organization name will be displayed on publicly verified certificates.
+                      When disabled, certificates will show "Verified Organization" instead.
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={publicRegistryOptIn}
+                      onChange={(e) => setPublicRegistryOptIn(e.target.checked)}
+                      disabled={!isAdmin}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary/20 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary peer-disabled:opacity-50 peer-disabled:cursor-not-allowed"></div>
+                  </label>
+                </div>
+                {!isAdmin && (
+                  <p className="text-sm text-gray-500">Only organization admins can change privacy settings.</p>
+                )}
+              </div>
             </div>
 
             {/* Team Members Preview */}

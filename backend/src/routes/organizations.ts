@@ -36,7 +36,7 @@ router.get('/current', async (req: Request, res: Response) => {
 // PUT /api/organizations/current - Update organization (org_admin only)
 router.put('/current', authorize('org_admin'), async (req: Request, res: Response) => {
   try {
-    const { name, industry, country, logoUrl } = req.body;
+    const { name, industry, country, logoUrl, publicRegistryOptIn } = req.body;
 
     const organization = await prisma.organization.update({
       where: { id: req.user!.organizationId },
@@ -45,6 +45,7 @@ router.put('/current', authorize('org_admin'), async (req: Request, res: Respons
         ...(industry !== undefined && { industry }),
         ...(country !== undefined && { country }),
         ...(logoUrl !== undefined && { logoUrl }),
+        ...(publicRegistryOptIn !== undefined && { publicRegistryOptIn }),
       },
     });
 

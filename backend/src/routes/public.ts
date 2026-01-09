@@ -16,6 +16,7 @@ router.get('/verify-certificate/:certificateNumber', async (req: Request, res: R
         organization: {
           select: {
             name: true,
+            publicRegistryOptIn: true,
           },
         },
         audit: {
@@ -55,7 +56,9 @@ router.get('/verify-certificate/:certificateNumber', async (req: Request, res: R
       statusMessage,
       certificate: {
         certificateNumber: certificate.certificateNumber,
-        organizationName: certificate.organization.name,
+        organizationName: certificate.organization.publicRegistryOptIn
+          ? certificate.organization.name
+          : 'Verified Organization',
         auditName: certificate.audit.name,
         certificationLevel: certificate.certificationLevel,
         overallScore: certificate.overallScore,
