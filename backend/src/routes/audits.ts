@@ -503,4 +503,285 @@ router.get('/:id/available-policies', async (req: Request, res: Response): Promi
   }
 });
 
+// GET /api/audits/:id/questions - Get questions for the audit's frameworks
+router.get('/:id/questions', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+      include: {
+        frameworks: {
+          include: {
+            framework: {
+              include: {
+                controls: {
+                  orderBy: { sortOrder: 'asc' },
+                  include: {
+                    questions: {
+                      orderBy: { sortOrder: 'asc' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: true,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    // Flatten questions from all frameworks
+    const questions = audit.frameworks.flatMap(af =>
+      af.framework.controls.flatMap(control =>
+        control.questions.map(q => ({
+          ...q,
+          controlCode: control.code,
+          controlTitle: control.title,
+          frameworkName: af.framework.name,
+          frameworkId: af.framework.id,
+        }))
+      )
+    );
+
+    // Map responses by questionId for easy lookup
+    const responseMap = new Map(
+      audit.responses.map(r => [r.questionId, r])
+    );
+
+    // Add response status to each question
+    const questionsWithStatus = questions.map(q => ({
+      ...q,
+      response: responseMap.get(q.id) || null,
+      answered: responseMap.has(q.id),
+    }));
+
+    res.json({
+      questions: questionsWithStatus,
+      totalQuestions: questions.length,
+      answeredQuestions: audit.responses.length,
+    });
+  } catch (error) {
+    console.error('Get audit questions error:', error);
+    res.status(500).json({ message: 'Failed to get audit questions' });
+  }
+});
+
+// POST /api/audits/:id/responses - Submit a response for a question
+router.post('/:id/responses', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { questionId, responseValue } = req.body;
+
+    if (!questionId || responseValue === undefined) {
+      res.status(400).json({ message: 'Question ID and response value are required' });
+      return;
+    }
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    // Verify the question exists and belongs to a framework in this audit
+    const question = await prisma.question.findFirst({
+      where: { id: questionId },
+      include: {
+        control: {
+          include: {
+            framework: true,
+          },
+        },
+      },
+    });
+
+    if (!question) {
+      res.status(404).json({ message: 'Question not found' });
+      return;
+    }
+
+    // Verify the question's framework is linked to this audit
+    const auditFramework = await prisma.auditFramework.findFirst({
+      where: {
+        auditId: id,
+        frameworkId: question.control.framework.id,
+      },
+    });
+
+    if (!auditFramework) {
+      res.status(400).json({ message: 'Question does not belong to this audit\'s frameworks' });
+      return;
+    }
+
+    // Validate response based on question type
+    const validationError = validateResponse(question.questionType, responseValue, question.options);
+    if (validationError) {
+      res.status(400).json({ message: validationError });
+      return;
+    }
+
+    // Check if response already exists (upsert)
+    const existingResponse = await prisma.auditResponse.findFirst({
+      where: {
+        auditId: id,
+        questionId,
+      },
+    });
+
+    let response;
+    if (existingResponse) {
+      response = await prisma.auditResponse.update({
+        where: { id: existingResponse.id },
+        data: {
+          responseValue,
+          answeredAt: new Date(),
+        },
+        include: {
+          question: true,
+        },
+      });
+    } else {
+      response = await prisma.auditResponse.create({
+        data: {
+          auditId: id,
+          questionId,
+          responseValue,
+          answeredById: req.user!.id,
+          answeredAt: new Date(),
+        },
+        include: {
+          question: true,
+        },
+      });
+    }
+
+    // Update audit status if needed
+    if (audit.status === 'draft') {
+      await prisma.audit.update({
+        where: { id },
+        data: { status: 'questionnaire_in_progress' },
+      });
+    }
+
+    res.status(existingResponse ? 200 : 201).json({
+      response,
+      message: existingResponse ? 'Response updated' : 'Response submitted',
+    });
+  } catch (error) {
+    console.error('Submit audit response error:', error);
+    res.status(500).json({ message: 'Failed to submit response' });
+  }
+});
+
+// Helper function to validate response based on question type
+function validateResponse(
+  questionType: string,
+  responseValue: any,
+  options: any
+): string | null {
+  switch (questionType) {
+    case 'yes_no':
+      if (typeof responseValue !== 'object' || !['yes', 'no'].includes(responseValue.answer?.toLowerCase())) {
+        return 'Yes/No question requires an answer of "yes" or "no"';
+      }
+      break;
+    case 'multiple_choice':
+      if (typeof responseValue !== 'object' || !responseValue.answer) {
+        return 'Multiple choice question requires an answer';
+      }
+      // Validate that the selected option is in the options list if options exist
+      if (options && Array.isArray(options)) {
+        const selectedOption = responseValue.answer;
+        if (!options.includes(selectedOption)) {
+          return `Invalid option selected. Valid options are: ${options.join(', ')}`;
+        }
+      }
+      break;
+    case 'free_text':
+      if (typeof responseValue !== 'object' || typeof responseValue.answer !== 'string') {
+        return 'Free text question requires a text answer';
+      }
+      break;
+    case 'numeric':
+      if (typeof responseValue !== 'object' || typeof responseValue.answer !== 'number') {
+        return 'Numeric question requires a number answer';
+      }
+      break;
+    default:
+      return 'Unknown question type';
+  }
+  return null;
+}
+
+// GET /api/audits/:id/responses - Get all responses for an audit
+router.get('/:id/responses', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    const responses = await prisma.auditResponse.findMany({
+      where: { auditId: id },
+      include: {
+        question: {
+          include: {
+            control: {
+              include: {
+                framework: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        answeredBy: {
+          select: {
+            id: true,
+            fullName: true,
+          },
+        },
+      },
+      orderBy: {
+        answeredAt: 'desc',
+      },
+    });
+
+    res.json({ responses });
+  } catch (error) {
+    console.error('Get audit responses error:', error);
+    res.status(500).json({ message: 'Failed to get responses' });
+  }
+});
+
 export default router;
