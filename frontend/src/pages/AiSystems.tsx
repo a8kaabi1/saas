@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { UnsavedChangesWarning } from '../components/UnsavedChangesWarning';
 
@@ -59,10 +59,15 @@ const deploymentStageLabels: Record<string, string> = {
   deprecated: 'Deprecated',
 };
 
+// Valid filter values for URL parameter validation
+const VALID_RISK_TIERS = ['all', 'low', 'medium', 'high', 'critical'];
+const VALID_DEPLOYMENT_STAGES = ['all', 'research', 'development', 'pilot', 'production', 'deprecated'];
+
 export function AiSystems() {
   const { user, token, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canModify = canModifyAiSystems(user?.role);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -74,8 +79,83 @@ export function AiSystems() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<AiSystem | null>(null);
 
-  // Search state
-  const [searchQuery, setSearchQuery] = useState('');
+  // Initialize filters from URL parameters
+  const getInitialSearch = useCallback(() => {
+    return searchParams.get('search') || '';
+  }, [searchParams]);
+
+  const getInitialRiskTier = useCallback(() => {
+    const urlRiskTier = searchParams.get('riskTier');
+    return urlRiskTier && VALID_RISK_TIERS.includes(urlRiskTier) ? urlRiskTier : 'all';
+  }, [searchParams]);
+
+  const getInitialDeploymentStage = useCallback(() => {
+    const urlStage = searchParams.get('stage');
+    return urlStage && VALID_DEPLOYMENT_STAGES.includes(urlStage) ? urlStage : 'all';
+  }, [searchParams]);
+
+  // Search and filter state
+  const [searchQuery, setSearchQuery] = useState(getInitialSearch);
+  const [riskTierFilter, setRiskTierFilter] = useState(getInitialRiskTier);
+  const [deploymentStageFilter, setDeploymentStageFilter] = useState(getInitialDeploymentStage);
+
+  // Sync URL params with filter state on mount and when URL changes
+  useEffect(() => {
+    const urlSearch = searchParams.get('search') || '';
+    const urlRiskTier = searchParams.get('riskTier');
+    const urlStage = searchParams.get('stage');
+
+    if (urlSearch !== searchQuery) {
+      setSearchQuery(urlSearch);
+    }
+    if (urlRiskTier && VALID_RISK_TIERS.includes(urlRiskTier) && urlRiskTier !== riskTierFilter) {
+      setRiskTierFilter(urlRiskTier);
+    }
+    if (urlStage && VALID_DEPLOYMENT_STAGES.includes(urlStage) && urlStage !== deploymentStageFilter) {
+      setDeploymentStageFilter(urlStage);
+    }
+  }, [searchParams]);
+
+  // Update URL when filters change
+  const updateFiltersInUrl = useCallback((search: string, riskTier: string, stage: string) => {
+    const newParams = new URLSearchParams();
+    if (search) {
+      newParams.set('search', search);
+    }
+    if (riskTier !== 'all') {
+      newParams.set('riskTier', riskTier);
+    }
+    if (stage !== 'all') {
+      newParams.set('stage', stage);
+    }
+    setSearchParams(newParams, { replace: true });
+  }, [setSearchParams]);
+
+  // Handler for search query change
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    updateFiltersInUrl(value, riskTierFilter, deploymentStageFilter);
+  };
+
+  // Handler for risk tier filter change
+  const handleRiskTierChange = (value: string) => {
+    setRiskTierFilter(value);
+    updateFiltersInUrl(searchQuery, value, deploymentStageFilter);
+  };
+
+  // Handler for deployment stage filter change
+  const handleDeploymentStageChange = (value: string) => {
+    setDeploymentStageFilter(value);
+    updateFiltersInUrl(searchQuery, riskTierFilter, value);
+  };
+
+  // Handler for clearing all filters
+  const handleClearFilters = () => {
+    setSearchQuery('');
+    setRiskTierFilter('all');
+    setDeploymentStageFilter('all');
+    setSearchParams({}, { replace: true });
+  };
 
   // Sort state
   type SortField = 'name' | 'deploymentStage' | 'riskTier' | 'createdAt';
@@ -119,6 +199,15 @@ export function AiSystems() {
   // Filter and sort AI systems
   const filteredAiSystems = aiSystems
     .filter((system) => {
+      // Apply risk tier filter
+      if (riskTierFilter !== 'all' && system.riskTier !== riskTierFilter) {
+        return false;
+      }
+      // Apply deployment stage filter
+      if (deploymentStageFilter !== 'all' && system.deploymentStage !== deploymentStageFilter) {
+        return false;
+      }
+      // Apply search query filter
       if (!searchQuery.trim()) return true;
       const query = searchQuery.toLowerCase();
       return (
@@ -834,14 +923,14 @@ export function AiSystems() {
             </div>
             <input
               type="text"
-              placeholder="Search AI systems by name, description, owner, risk tier..."
+              placeholder="Search AI systems by name, description, owner..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent sm:text-sm"
             />
             {searchQuery && (
               <button
-                onClick={() => setSearchQuery('')}
+                onClick={() => handleSearchChange('')}
                 className="absolute inset-y-0 right-0 pr-3 flex items-center"
               >
                 <svg className="h-5 w-5 text-gray-400 hover:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -850,7 +939,51 @@ export function AiSystems() {
               </button>
             )}
           </div>
-          {searchQuery && (
+
+          {/* Filter Dropdowns */}
+          <div className="flex gap-4 items-center">
+            <div className="flex items-center gap-2">
+              <label htmlFor="risk-tier-filter" className="text-sm font-medium text-gray-700">Risk Tier:</label>
+              <select
+                id="risk-tier-filter"
+                value={riskTierFilter}
+                onChange={(e) => handleRiskTierChange(e.target.value)}
+                className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary text-sm"
+              >
+                <option value="all">All</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="critical">Critical</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="stage-filter" className="text-sm font-medium text-gray-700">Stage:</label>
+              <select
+                id="stage-filter"
+                value={deploymentStageFilter}
+                onChange={(e) => handleDeploymentStageChange(e.target.value)}
+                className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary text-sm"
+              >
+                <option value="all">All</option>
+                <option value="research">Research</option>
+                <option value="development">Development</option>
+                <option value="pilot">Pilot</option>
+                <option value="production">Production</option>
+                <option value="deprecated">Deprecated</option>
+              </select>
+            </div>
+            {(searchQuery || riskTierFilter !== 'all' || deploymentStageFilter !== 'all') && (
+              <button
+                onClick={handleClearFilters}
+                className="text-sm text-primary hover:text-primary-hover font-medium"
+              >
+                Clear All
+              </button>
+            )}
+          </div>
+
+          {(searchQuery || riskTierFilter !== 'all' || deploymentStageFilter !== 'all') && (
             <p className="mt-2 text-sm text-gray-500">
               Showing {filteredAiSystems.length} of {aiSystems.length} systems
             </p>
