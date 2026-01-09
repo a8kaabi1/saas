@@ -292,6 +292,70 @@ router.put('/:id', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Res
   }
 });
 
+// POST /api/ai-systems/bulk-delete - Bulk delete multiple AI systems (non-viewer roles only)
+router.post('/bulk-delete', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response) => {
+  try {
+    const { ids } = req.body;
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ message: 'No AI system IDs provided' });
+    }
+
+    // Verify all AI systems belong to this organization
+    const systems = await prisma.aiSystem.findMany({
+      where: {
+        id: { in: ids },
+        organizationId: req.user!.organizationId,
+      },
+      select: { id: true, name: true },
+    });
+
+    if (systems.length !== ids.length) {
+      return res.status(404).json({
+        message: 'Some AI systems not found or not in your organization',
+        found: systems.length,
+        requested: ids.length,
+      });
+    }
+
+    // Delete related records for all systems
+    await prisma.aiSystemFramework.deleteMany({ where: { aiSystemId: { in: ids } } });
+    await prisma.auditAiSystem.deleteMany({ where: { aiSystemId: { in: ids } } });
+    await prisma.riskAiSystemLink.deleteMany({ where: { aiSystemId: { in: ids } } });
+    await prisma.vendorAiSystemLink.deleteMany({ where: { aiSystemId: { in: ids } } });
+
+    // Delete the AI systems
+    const deleteResult = await prisma.aiSystem.deleteMany({
+      where: { id: { in: ids } }
+    });
+
+    // Log the bulk deletion
+    await prisma.auditLog.create({
+      data: {
+        organizationId: req.user!.organizationId,
+        userId: req.user!.id,
+        action: 'ai_systems_bulk_deleted',
+        resourceType: 'ai_system',
+        resourceId: ids.join(','),
+        details: {
+          count: deleteResult.count,
+          names: systems.map(s => s.name)
+        },
+        ipAddress: req.ip || 'unknown',
+        userAgent: req.get('user-agent') || null,
+      },
+    });
+
+    res.json({
+      message: `Successfully deleted ${deleteResult.count} AI system(s)`,
+      deleted: deleteResult.count,
+    });
+  } catch (error) {
+    console.error('Bulk delete AI systems error:', error);
+    res.status(500).json({ message: 'Failed to delete AI systems' });
+  }
+});
+
 // DELETE /api/ai-systems/:id - Delete an AI system (non-viewer roles only)
 router.delete('/:id', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response) => {
   try {

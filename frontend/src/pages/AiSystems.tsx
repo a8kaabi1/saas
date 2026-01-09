@@ -79,6 +79,11 @@ export function AiSystems() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<AiSystem | null>(null);
 
+  // Bulk selection state
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
   // Initialize filters from URL parameters
   const getInitialSearch = useCallback(() => {
     return searchParams.get('search') || '';
@@ -422,6 +427,64 @@ export function AiSystems() {
     }
   };
 
+  // Toggle selection of a single item
+  const toggleSelection = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  // Toggle selection of all visible items
+  const toggleSelectAll = () => {
+    if (selectedIds.size === filteredAiSystems.length && filteredAiSystems.length > 0) {
+      // Deselect all
+      setSelectedIds(new Set());
+    } else {
+      // Select all visible items
+      setSelectedIds(new Set(filteredAiSystems.map(s => s.id)));
+    }
+  };
+
+  // Handle bulk delete
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return;
+
+    setBulkDeleting(true);
+    setError('');
+
+    try {
+      const response = await fetch('http://localhost:3001/api/ai-systems/bulk-delete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ ids: Array.from(selectedIds) }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to delete AI systems');
+      }
+
+      setSuccess(`Successfully deleted ${data.deleted} AI system(s)`);
+      setShowBulkDeleteConfirm(false);
+      setSelectedIds(new Set());
+      fetchAiSystems();
+    } catch (err: any) {
+      setError(err.message || 'Failed to delete AI systems');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   const handleImport = async (file: File) => {
     setImporting(true);
     setError('');
@@ -564,6 +627,47 @@ export function AiSystems() {
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
               >
                 {deleting === deleteConfirm.id ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Delete Confirmation Modal */}
+      {showBulkDeleteConfirm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-xl">
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">Delete {selectedIds.size} AI System(s)</h3>
+            <p className="text-gray-600 mb-4">
+              Are you sure you want to delete <span className="font-medium">{selectedIds.size}</span> selected AI system(s)?
+              This will remove them from all associated audits. This action cannot be undone.
+            </p>
+            <div className="mb-4 max-h-32 overflow-y-auto bg-gray-50 rounded p-2">
+              <ul className="text-sm text-gray-600 space-y-1">
+                {filteredAiSystems
+                  .filter(s => selectedIds.has(s.id))
+                  .map(s => (
+                    <li key={s.id} className="flex items-center gap-2">
+                      <span className="w-2 h-2 bg-red-500 rounded-full"></span>
+                      {s.name}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={() => setShowBulkDeleteConfirm(false)}
+                disabled={bulkDeleting}
+                className="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleBulkDelete}
+                disabled={bulkDeleting}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+              >
+                {bulkDeleting ? 'Deleting...' : `Delete ${selectedIds.size} System(s)`}
               </button>
             </div>
           </div>
@@ -904,6 +1008,18 @@ export function AiSystems() {
           </div>
           {canModify && (
             <div className="flex items-center gap-3">
+              {/* Bulk Delete Button - shown when items selected */}
+              {selectedIds.size > 0 && (
+                <button
+                  onClick={() => setShowBulkDeleteConfirm(true)}
+                  className="inline-flex items-center px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+                >
+                  <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                  Delete Selected ({selectedIds.size})
+                </button>
+              )}
               <button
                 onClick={handleExport}
                 className="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
@@ -1084,6 +1200,18 @@ export function AiSystems() {
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50 sticky top-0 z-10">
                 <tr>
+                  {/* Checkbox column for bulk selection */}
+                  {canModify && (
+                    <th scope="col" className="px-6 py-3 bg-gray-50 w-12">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.size === filteredAiSystems.length && filteredAiSystems.length > 0}
+                        onChange={toggleSelectAll}
+                        className="rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+                        title={selectedIds.size === filteredAiSystems.length ? 'Deselect all' : 'Select all'}
+                      />
+                    </th>
+                  )}
                   <th
                     scope="col"
                     className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider bg-gray-50 cursor-pointer hover:bg-gray-100"
@@ -1166,7 +1294,18 @@ export function AiSystems() {
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
                 {filteredAiSystems.map((system, index) => (
-                  <tr key={system.id} className={`hover:bg-gray-100 ${index % 2 === 1 ? 'bg-gray-50' : ''}`}>
+                  <tr key={system.id} className={`hover:bg-gray-100 ${index % 2 === 1 ? 'bg-gray-50' : ''} ${selectedIds.has(system.id) ? 'bg-blue-50' : ''}`}>
+                    {/* Row checkbox */}
+                    {canModify && (
+                      <td className="px-6 py-4 whitespace-nowrap w-12">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(system.id)}
+                          onChange={() => toggleSelection(system.id)}
+                          className="rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+                        />
+                      </td>
+                    )}
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>
                         <Link
