@@ -22,6 +22,7 @@ import { AuditNew } from './pages/AuditNew';
 import { AuditDetail } from './pages/AuditDetail';
 import { AuditEdit } from './pages/AuditEdit';
 import { AuditQuestionnaire } from './pages/AuditQuestionnaire';
+import { AuditEvidence } from './pages/AuditEvidence';
 import { RiskDetail } from './pages/RiskDetail';
 import { VendorDetail } from './pages/VendorDetail';
 import { AiSystemDetail } from './pages/AiSystemDetail';
@@ -98,6 +99,13 @@ function App() {
           <Route path="/audits/:id/questionnaire" element={
             <ProtectedRoute>
               <AuditQuestionnaire />
+            </ProtectedRoute>
+          } />
+
+          {/* Audit evidence upload */}
+          <Route path="/audits/:id/evidence" element={
+            <ProtectedRoute>
+              <AuditEvidence />
             </ProtectedRoute>
           } />
 

@@ -1389,3 +1389,88 @@ The remaining 31 features (11.3%) all require new implementation:
 8. Filtered export - export ignores filters
 9. Toast auto-dismiss - requires manual dismiss
 10. Tab URL state - tabs exist on vendor but URL doesn't update
+
+---
+
+## Session 16 - Audit Questionnaire Implementation
+
+### Date: 2026-01-09
+
+### Completed Tasks
+
+#### 1. Feature #191: Audit Wizard Questionnaire Dynamic Loading
+- Created full questionnaire page component (`AuditQuestionnaire.tsx`)
+- Supports all 4 question types:
+  - **yes_no**: Yes/No radio buttons
+  - **multiple_choice**: Radio buttons for options from backend
+  - **free_text**: Textarea for long-form answers
+  - **numeric**: Number input field
+- Added question navigator sidebar showing:
+  - Answered questions (green with checkmark)
+  - Skipped questions (yellow with minus)
+  - Unanswered questions (gray)
+- Progress bar updates in real-time
+- Auto-advances to next unanswered question after submission
+- Completion message shown when all questions answered
+- Help text popup for questions with additional info
+- Route: `/audits/:id/questionnaire`
+
+#### 2. Feature #192: Audit Wizard Save Progress
+- Answers persist in database via POST /api/audits/:id/responses endpoint
+- Navigating away and returning preserves all progress
+- Progress indicator shows "X of Y answered (Z%)"
+- Text answers display correctly after page refresh
+- No data loss on page refresh or navigation
+
+### Files Created
+- `frontend/src/pages/AuditQuestionnaire.tsx` - Full questionnaire UI component (650+ lines)
+
+### Files Modified
+- `frontend/src/App.tsx` - Added AuditQuestionnaire import and route
+- `frontend/src/pages/AuditDetail.tsx` - Updated button to link to questionnaire page
+  - Shows "Start Questionnaire" for draft status
+  - Shows "Continue Questionnaire" for questionnaire_in_progress status
+
+### Features Verified and Passing
+
+| Feature | Name | Verification Method |
+|---------|------|---------------------|
+| #191 | Audit wizard questionnaire dynamic | Browser: Created audit with EU AI Act, navigated to questionnaire, verified all question types rendered correctly, answered questions, progress updated |
+| #192 | Audit wizard save progress | Browser: Answered 5/10 questions, navigated to dashboard, returned to questionnaire, verified 50% progress and saved text answer displayed |
+
+### Test Data Created
+- "Questionnaire Test Audit - Feature 191" - EU AI Act framework
+- "Save Progress Test Audit - Feature 192" - EU AI Act framework
+- Test answers including text: "Data is retained for 2 years maximum."
+
+### Feature Statistics
+```
+Total Features: 275
+Passing: 246
+In Progress: 0
+Percentage: 89.5%
+```
+
+### Progress This Session
+- Started: 244 passing (88.7%)
+- Ended: 246 passing (89.5%)
+- Features verified: 2 (#191, #192)
+
+### Git Commits This Session
+1. "Add audit questionnaire page - Feature #191"
+
+### Session End State
+- Servers: Backend (port 3001) and Frontend (port 5173) running
+- Database: PostgreSQL with test data
+- Git: All changes committed
+- Features: 246/275 passing (89.5%)
+- Browser MCP: Working
+
+### Next Steps for Future Sessions
+1. Continue with remaining features (29 remaining)
+2. Implement evidence upload in audit wizard (Feature #193, #194)
+3. Complete audit submission and analysis features (#196-200)
+4. Implement edit pages for AI Systems, Policies, Risks
+5. Add mobile hamburger menu
+6. Add toast auto-dismiss functionality
+7. Implement pagination

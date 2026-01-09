@@ -383,6 +383,9 @@ export function AuditQuestionnaire() {
             </div>
             <div className="flex items-center gap-4">
               <span className="text-sm text-gray-600">{user?.fullName}</span>
+              <Link to={`/audits/${id}/evidence`} className="text-sm font-medium text-primary hover:text-primary/80 mr-4">
+                Upload Evidence
+              </Link>
               <Link to={`/audits/${id}`} className="text-sm font-medium text-gray-600 hover:text-gray-900">
                 Exit Questionnaire
               </Link>
