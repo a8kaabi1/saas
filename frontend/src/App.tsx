@@ -23,6 +23,7 @@ import { AuditDetail } from './pages/AuditDetail';
 import { AuditEdit } from './pages/AuditEdit';
 import { RiskDetail } from './pages/RiskDetail';
 import { VendorDetail } from './pages/VendorDetail';
+import { AiSystemDetail } from './pages/AiSystemDetail';
 import { Landing } from './pages/Landing';
 import { Pricing } from './pages/Pricing';
 import { VerifyCertificate } from './pages/VerifyCertificate';
@@ -98,9 +99,17 @@ function App() {
             </ProtectedRoute>
           } />
 
-          <Route path="/ai-systems/*" element={
+          {/* AI Systems create - uses same component with auto-open modal */}
+          <Route path="/ai-systems/new" element={
             <ProtectedRoute>
               <AiSystems />
+            </ProtectedRoute>
+          } />
+
+          {/* AI System detail view */}
+          <Route path="/ai-systems/:id" element={
+            <ProtectedRoute>
+              <AiSystemDetail />
             </ProtectedRoute>
           } />
 

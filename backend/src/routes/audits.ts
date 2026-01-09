@@ -1442,4 +1442,572 @@ router.get('/:id/questions/:questionId/evidence', async (req: Request, res: Resp
   }
 });
 
+// ============================================================
+// Analysis Endpoints
+// ============================================================
+
+// Store SSE clients by audit ID for broadcasting progress updates
+const sseClients = new Map<string, Response[]>();
+
+// POST /api/audits/:id/analyze - Start audit analysis
+router.post('/:id/analyze', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { simulateFailure } = req.body; // For testing purposes
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+      include: {
+        responses: true,
+        frameworks: true,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    // Check if there are any responses to analyze
+    if (audit.responses.length === 0) {
+      res.status(400).json({ message: 'No questionnaire responses to analyze. Please complete the questionnaire first.' });
+      return;
+    }
+
+    // Check if already analyzing
+    if (audit.status === 'analysis_in_progress') {
+      const existingJob = await prisma.analysisJob.findFirst({
+        where: {
+          auditId: id,
+          status: { in: ['queued', 'processing'] },
+        },
+      });
+      if (existingJob) {
+        res.status(400).json({
+          message: 'Analysis already in progress',
+          jobId: existingJob.id,
+          progress: existingJob.progress,
+        });
+        return;
+      }
+    }
+
+    // Create analysis job
+    const job = await prisma.analysisJob.create({
+      data: {
+        auditId: id,
+        jobType: 'overall_scoring',
+        status: 'processing',
+        progress: 0,
+        startedAt: new Date(),
+      },
+    });
+
+    // Update audit status
+    await prisma.audit.update({
+      where: { id },
+      data: { status: 'analysis_in_progress' },
+    });
+
+    // Start async analysis (simulated for now)
+    runAnalysis(id, job.id, simulateFailure === true);
+
+    res.status(202).json({
+      message: 'Analysis started',
+      jobId: job.id,
+      status: 'processing',
+    });
+  } catch (error) {
+    console.error('Start analysis error:', error);
+    res.status(500).json({ message: 'Failed to start analysis' });
+  }
+});
+
+// GET /api/audits/:id/analysis/progress - SSE endpoint for real-time progress
+router.get('/:id/analysis/progress', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    // Set up SSE headers
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+
+    // Add client to the list
+    if (!sseClients.has(id)) {
+      sseClients.set(id, []);
+    }
+    sseClients.get(id)!.push(res);
+
+    // Send current status immediately
+    const job = await prisma.analysisJob.findFirst({
+      where: {
+        auditId: id,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    if (job) {
+      res.write(`data: ${JSON.stringify({
+        type: 'status',
+        jobId: job.id,
+        status: job.status,
+        progress: job.progress,
+        completedAt: job.completedAt,
+      })}\n\n`);
+    }
+
+    // Handle client disconnect
+    req.on('close', () => {
+      const clients = sseClients.get(id);
+      if (clients) {
+        const index = clients.indexOf(res);
+        if (index > -1) {
+          clients.splice(index, 1);
+        }
+        if (clients.length === 0) {
+          sseClients.delete(id);
+        }
+      }
+    });
+  } catch (error) {
+    console.error('SSE setup error:', error);
+    res.status(500).json({ message: 'Failed to setup progress stream' });
+  }
+});
+
+// GET /api/audits/:id/analysis/status - Get current analysis status
+router.get('/:id/analysis/status', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    const job = await prisma.analysisJob.findFirst({
+      where: {
+        auditId: id,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    if (!job) {
+      res.json({
+        status: 'not_started',
+        message: 'No analysis has been started for this audit',
+      });
+      return;
+    }
+
+    res.json({
+      jobId: job.id,
+      status: job.status,
+      progress: job.progress,
+      startedAt: job.startedAt,
+      completedAt: job.completedAt,
+      errorMessage: job.errorMessage,
+      canRetry: job.status === 'failed',
+    });
+  } catch (error) {
+    console.error('Get analysis status error:', error);
+    res.status(500).json({ message: 'Failed to get analysis status' });
+  }
+});
+
+// POST /api/audits/:id/analyze/retry - Retry a failed analysis
+router.post('/:id/analyze/retry', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    // Verify audit belongs to organization
+    const audit = await prisma.audit.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+      include: {
+        responses: true,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ message: 'Audit not found' });
+      return;
+    }
+
+    // Get the latest job
+    const latestJob = await prisma.analysisJob.findFirst({
+      where: {
+        auditId: id,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    // Check if there's a failed job to retry
+    if (!latestJob) {
+      res.status(400).json({ message: 'No analysis job found to retry' });
+      return;
+    }
+
+    if (latestJob.status !== 'failed') {
+      res.status(400).json({
+        message: `Cannot retry analysis. Current status is '${latestJob.status}'. Only failed analyses can be retried.`,
+        currentStatus: latestJob.status,
+      });
+      return;
+    }
+
+    // Check if there are any responses to analyze
+    if (audit.responses.length === 0) {
+      res.status(400).json({ message: 'No questionnaire responses to analyze. Please complete the questionnaire first.' });
+      return;
+    }
+
+    // Create a new analysis job
+    const job = await prisma.analysisJob.create({
+      data: {
+        auditId: id,
+        jobType: 'overall_scoring',
+        status: 'processing',
+        progress: 0,
+        attempts: (latestJob.attempts || 0) + 1,
+        startedAt: new Date(),
+      },
+    });
+
+    // Update audit status back to analysis_in_progress
+    await prisma.audit.update({
+      where: { id },
+      data: { status: 'analysis_in_progress' },
+    });
+
+    // Start async analysis
+    runAnalysis(id, job.id);
+
+    res.status(202).json({
+      message: 'Analysis retry started',
+      jobId: job.id,
+      status: 'processing',
+      attemptNumber: job.attempts,
+    });
+  } catch (error) {
+    console.error('Retry analysis error:', error);
+    res.status(500).json({ message: 'Failed to retry analysis' });
+  }
+});
+
+// Helper function to broadcast progress to SSE clients
+function broadcastProgress(auditId: string, data: any): void {
+  const clients = sseClients.get(auditId);
+  if (clients) {
+    const message = `data: ${JSON.stringify(data)}\n\n`;
+    clients.forEach(client => {
+      client.write(message);
+    });
+  }
+}
+
+// Simulated analysis function (in production this would call AI services)
+async function runAnalysis(auditId: string, jobId: string, simulateFailure: boolean = false): Promise<void> {
+  try {
+    // Get audit with responses, frameworks, and AI systems
+    const audit = await prisma.audit.findUnique({
+      where: { id: auditId },
+      include: {
+        responses: {
+          include: {
+            question: true,
+          },
+        },
+        frameworks: {
+          include: {
+            framework: true,
+          },
+        },
+        aiSystems: {
+          include: {
+            aiSystem: {
+              include: {
+                frameworks: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!audit) return;
+
+    const totalResponses = audit.responses.filter(r => !r.skipped).length;
+    let processed = 0;
+
+    // Process each response (simulate AI scoring)
+    for (const response of audit.responses) {
+      if (response.skipped) continue;
+
+      processed++;
+      const progress = Math.round((processed / totalResponses) * 90); // 90% for response scoring
+
+      // Simulate failure at 30% progress if requested
+      if (simulateFailure && progress >= 30) {
+        throw new Error('Simulated AI service connection failure - unable to reach analysis backend');
+      }
+
+      // Update job progress
+      await prisma.analysisJob.update({
+        where: { id: jobId },
+        data: { progress },
+      });
+
+      // Broadcast progress
+      broadcastProgress(auditId, {
+        type: 'progress',
+        jobId,
+        progress,
+        message: `Analyzing response ${processed} of ${totalResponses}`,
+      });
+
+      // Simulate AI processing time
+      await new Promise(resolve => setTimeout(resolve, 200));
+
+      // Generate simulated score (in production, this would call Claude API)
+      const score = Math.floor(Math.random() * 40) + 60; // Random score 60-100
+      const feedback = generateFeedback(response.question.questionType, score);
+      const recommendations = generateRecommendations(score);
+
+      await prisma.auditResponse.update({
+        where: { id: response.id },
+        data: {
+          aiScore: score,
+          aiFeedback: feedback,
+          aiRecommendations: recommendations,
+        },
+      });
+    }
+
+    // Calculate overall score
+    broadcastProgress(auditId, {
+      type: 'progress',
+      jobId,
+      progress: 95,
+      message: 'Calculating overall compliance score...',
+    });
+
+    const scoredResponses = await prisma.auditResponse.findMany({
+      where: {
+        auditId,
+        skipped: false,
+        aiScore: { not: null },
+      },
+      include: {
+        question: true,
+      },
+    });
+
+    // Calculate weighted average
+    let totalWeight = 0;
+    let weightedSum = 0;
+
+    for (const response of scoredResponses) {
+      const weight = Number(response.question.weight) || 1;
+      const score = Number(response.aiScore) || 0;
+      totalWeight += weight;
+      weightedSum += score * weight;
+    }
+
+    const overallScore = totalWeight > 0 ? Math.round(weightedSum / totalWeight) : 0;
+
+    // Determine certification level
+    let certificationLevel: 'platinum' | 'gold' | 'silver' | 'bronze' | 'none' = 'none';
+    if (overallScore >= 95) certificationLevel = 'platinum';
+    else if (overallScore >= 85) certificationLevel = 'gold';
+    else if (overallScore >= 75) certificationLevel = 'silver';
+    else if (overallScore >= 60) certificationLevel = 'bronze';
+
+    // Update audit with final scores
+    await prisma.audit.update({
+      where: { id: auditId },
+      data: {
+        status: 'completed',
+        overallScore,
+        certificationLevel,
+        completedAt: new Date(),
+      },
+    });
+
+    // Update framework scores
+    for (const framework of audit.frameworks) {
+      const frameworkResponses = scoredResponses.filter(r => {
+        // This is a simplified check - in production, would need proper framework-question mapping
+        return true;
+      });
+
+      const frameworkScore = overallScore; // Simplified - same as overall
+
+      await prisma.auditFramework.update({
+        where: { id: framework.id },
+        data: {
+          score: frameworkScore,
+          complianceStatus: frameworkScore >= 75 ? 'compliant' : frameworkScore >= 50 ? 'partial' : 'non_compliant',
+        },
+      });
+    }
+
+    // Update AI system framework compliance status based on audit results
+    for (const auditAiSystem of audit.aiSystems) {
+      const aiSystem = auditAiSystem.aiSystem;
+
+      // For each framework in the audit, update the corresponding AI system framework
+      for (const auditFramework of audit.frameworks) {
+        // Find the AI system framework mapping
+        const aiSystemFramework = aiSystem.frameworks.find(
+          asf => asf.frameworkId === auditFramework.frameworkId
+        );
+
+        if (aiSystemFramework) {
+          // Determine compliance status based on audit score
+          const complianceStatus = overallScore >= 75
+            ? 'compliant'
+            : overallScore >= 50
+              ? 'in_progress'
+              : 'non_compliant';
+
+          await prisma.aiSystemFramework.update({
+            where: { id: aiSystemFramework.id },
+            data: {
+              complianceStatus,
+              lastAssessedAt: new Date(),
+            },
+          });
+        }
+      }
+
+      // Update AI system's last audit date and score
+      await prisma.aiSystem.update({
+        where: { id: aiSystem.id },
+        data: {
+          lastAuditDate: new Date(),
+          lastAuditScore: overallScore,
+        },
+      });
+    }
+
+    // Mark job as complete
+    await prisma.analysisJob.update({
+      where: { id: jobId },
+      data: {
+        status: 'completed',
+        progress: 100,
+        completedAt: new Date(),
+        result: {
+          overallScore,
+          certificationLevel,
+          responsesAnalyzed: scoredResponses.length,
+        },
+      },
+    });
+
+    // Broadcast completion
+    broadcastProgress(auditId, {
+      type: 'complete',
+      jobId,
+      progress: 100,
+      message: 'Analysis complete!',
+      overallScore,
+      certificationLevel,
+    });
+
+  } catch (error) {
+    console.error('Analysis error:', error);
+
+    // Mark job as failed
+    await prisma.analysisJob.update({
+      where: { id: jobId },
+      data: {
+        status: 'failed',
+        errorMessage: error instanceof Error ? error.message : 'Unknown error',
+        completedAt: new Date(),
+      },
+    });
+
+    // Update audit status
+    await prisma.audit.update({
+      where: { id: auditId },
+      data: { status: 'review_pending' },
+    });
+
+    // Broadcast error
+    broadcastProgress(auditId, {
+      type: 'error',
+      jobId,
+      message: 'Analysis failed. Please try again.',
+    });
+  }
+}
+
+// Helper functions for simulated AI responses
+function generateFeedback(questionType: string, score: number): string {
+  if (score >= 85) {
+    return 'Excellent response demonstrating strong compliance practices.';
+  } else if (score >= 70) {
+    return 'Good response with room for improvement in documentation or implementation.';
+  } else if (score >= 50) {
+    return 'Partial compliance detected. Key areas need attention.';
+  } else {
+    return 'Significant gaps identified. Immediate action recommended.';
+  }
+}
+
+function generateRecommendations(score: number): string[] {
+  const recommendations: string[] = [];
+
+  if (score < 85) {
+    recommendations.push('Review and update relevant documentation');
+  }
+  if (score < 70) {
+    recommendations.push('Implement additional controls or safeguards');
+    recommendations.push('Consider conducting internal audit review');
+  }
+  if (score < 50) {
+    recommendations.push('Develop comprehensive remediation plan');
+    recommendations.push('Engage stakeholders for process improvements');
+  }
+
+  return recommendations;
+}
+
 export default router;

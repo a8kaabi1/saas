@@ -596,6 +596,49 @@ router.get('/invoices/:id/download', authenticate, async (req: any, res) => {
   }
 });
 
+// Create Stripe customer portal session for managing payment methods
+router.post('/portal', authenticate, async (req: any, res) => {
+  try {
+    const subscription = await prisma.subscription.findUnique({
+      where: { organizationId: req.user.organizationId },
+    });
+
+    if (!subscription) {
+      return res.status(404).json({ message: 'No subscription found' });
+    }
+
+    const stripeKey = process.env.STRIPE_SECRET_KEY;
+    const isInvalidKey = !stripeKey || stripeKey === 'sk_test_demo' || stripeKey.includes('your_stripe');
+
+    // In development mode without real Stripe keys, return mock portal URL
+    if (isInvalidKey) {
+      return res.json({
+        portalUrl: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/settings/billing?portal=mock`,
+        mode: 'mock',
+        message: 'Payment method management is not available in demo mode. In production, this would redirect to Stripe Customer Portal.',
+      });
+    }
+
+    // Production: create real Stripe customer portal session
+    if (!subscription.stripeCustomerId) {
+      return res.status(400).json({ message: 'No Stripe customer associated with this subscription' });
+    }
+
+    const session = await stripe.billingPortal.sessions.create({
+      customer: subscription.stripeCustomerId,
+      return_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/settings/billing`,
+    });
+
+    res.json({
+      portalUrl: session.url,
+      mode: 'live',
+    });
+  } catch (error) {
+    console.error('Create portal session error:', error);
+    res.status(500).json({ error: 'Failed to create portal session' });
+  }
+});
+
 // Stripe webhook endpoint - handle subscription events
 // Note: This should be registered WITHOUT body-parser JSON middleware for raw body access
 // In index.ts: app.use('/api/subscriptions/webhook', express.raw({ type: 'application/json' }));

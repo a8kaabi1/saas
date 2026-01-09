@@ -62,6 +62,7 @@ export function Billing() {
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancellingSubscription, setCancellingSubscription] = useState(false);
   const [reactivating, setReactivating] = useState(false);
+  const [openingPortal, setOpeningPortal] = useState(false);
   const [downloadingInvoice, setDownloadingInvoice] = useState<string | null>(null);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -311,6 +312,37 @@ export function Billing() {
     }
   };
 
+  const handleOpenPortal = async () => {
+    setOpeningPortal(true);
+    setMessage(null);
+
+    try {
+      const response = await fetch('http://localhost:3001/api/subscriptions/portal', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.mode === 'mock') {
+          setMessage({ type: 'error', text: data.message });
+        } else {
+          window.location.href = data.portalUrl;
+        }
+      } else {
+        const error = await response.json();
+        setMessage({ type: 'error', text: error.message || 'Failed to open payment portal' });
+      }
+    } catch (error) {
+      console.error('Portal error:', error);
+      setMessage({ type: 'error', text: 'Failed to open payment portal' });
+    } finally {
+      setOpeningPortal(false);
+    }
+  };
+
   const handleDownloadInvoice = async (invoiceId: string) => {
     setDownloadingInvoice(invoiceId);
     try {
@@ -477,7 +509,9 @@ export function Billing() {
                           ? `${subscription.daysRemaining} days remaining in trial`
                           : subscription.status === 'active'
                             ? 'Active subscription'
-                            : subscription.status}
+                            : subscription.status === 'past_due'
+                              ? 'Payment issue - grace period active'
+                              : subscription.status}
                       </p>
                     </div>
                     <div className="text-right">
@@ -511,6 +545,34 @@ export function Billing() {
                           className="ml-4 text-sm text-amber-700 hover:text-amber-900 font-medium disabled:opacity-50"
                         >
                           {cancellingDowngrade ? 'Cancelling...' : 'Cancel'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Payment Issue Notice (past_due status) */}
+                  {subscription.status === 'past_due' && (
+                    <div className="mt-4 p-4 bg-orange-50 border border-orange-200 rounded-lg">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-start">
+                          <svg className="w-5 h-5 text-orange-600 mt-0.5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </svg>
+                          <div>
+                            <p className="text-sm font-medium text-orange-800">
+                              Payment issue - Action required
+                            </p>
+                            <p className="text-sm text-orange-700 mt-1">
+                              Your most recent payment failed. Please update your payment method to avoid service interruption. You have a 7-day grace period to resolve this issue.
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={handleOpenPortal}
+                          disabled={openingPortal}
+                          className="ml-4 text-sm bg-orange-600 text-white px-4 py-2 rounded-md hover:bg-orange-700 font-medium disabled:opacity-50 whitespace-nowrap"
+                        >
+                          {openingPortal ? 'Opening...' : 'Update Payment'}
                         </button>
                       </div>
                     </div>
@@ -721,8 +783,22 @@ export function Billing() {
             <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Payment Method</h3>
               <p className="text-sm text-gray-600">No payment method on file.</p>
-              <button className="mt-4 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
-                Add Payment Method
+              <button
+                onClick={handleOpenPortal}
+                disabled={openingPortal}
+                className="mt-4 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {openingPortal ? (
+                  <span className="flex items-center gap-2">
+                    <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Opening Portal...
+                  </span>
+                ) : (
+                  'Add Payment Method'
+                )}
               </button>
             </div>
 
