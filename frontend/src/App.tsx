@@ -26,12 +26,15 @@ import { AuditEvidence } from './pages/AuditEvidence';
 import { RiskDetail } from './pages/RiskDetail';
 import { VendorDetail } from './pages/VendorDetail';
 import { AiSystemDetail } from './pages/AiSystemDetail';
+import { AiSystemEdit } from './pages/AiSystemEdit';
 import { Landing } from './pages/Landing';
 import { Pricing } from './pages/Pricing';
 import { VerifyCertificate } from './pages/VerifyCertificate';
 import { Policies } from './pages/Policies';
 import { PolicyNew } from './pages/PolicyNew';
 import { PolicyDetail } from './pages/PolicyDetail';
+import { PolicyEdit } from './pages/PolicyEdit';
+import { Reports } from './pages/Reports';
 import { SessionTimeoutWarning } from './components/SessionTimeoutWarning';
 import { NotificationSettings } from './pages/settings/NotificationSettings';
 import { AcceptInvitation } from './pages/AcceptInvitation';
@@ -129,6 +132,13 @@ function App() {
             </ProtectedRoute>
           } />
 
+          {/* AI System edit view */}
+          <Route path="/ai-systems/:id/edit" element={
+            <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
+              <AiSystemEdit />
+            </ProtectedRoute>
+          } />
+
           <Route path="/policies" element={
             <ProtectedRoute>
               <Policies />
@@ -144,6 +154,13 @@ function App() {
           <Route path="/policies/:id" element={
             <ProtectedRoute>
               <PolicyDetail />
+            </ProtectedRoute>
+          } />
+
+          {/* Policy edit view */}
+          <Route path="/policies/:id/edit" element={
+            <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
+              <PolicyEdit />
             </ProtectedRoute>
           } />
 
@@ -183,6 +200,12 @@ function App() {
           <Route path="/certificates" element={
             <ProtectedRoute>
               <Certificates />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/reports" element={
+            <ProtectedRoute>
+              <Reports />
             </ProtectedRoute>
           } />
 
