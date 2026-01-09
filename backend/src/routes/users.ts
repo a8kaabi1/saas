@@ -38,6 +38,40 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/users/invitations - List pending invitations (org_admin only)
+router.get('/invitations', authorize('org_admin'), async (req: Request, res: Response) => {
+  try {
+    const invitations = await prisma.invitation.findMany({
+      where: {
+        organizationId: req.user!.organizationId,
+        acceptedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        createdAt: true,
+        expiresAt: true,
+        invitedBy: {
+          select: {
+            fullName: true,
+            email: true,
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    res.json({ invitations });
+  } catch (error) {
+    console.error('Get invitations error:', error);
+    res.status(500).json({ message: 'Failed to get invitations' });
+  }
+});
+
 // POST /api/users/invite - Invite a user (org_admin only)
 router.post('/invite', authorize('org_admin'), async (req: Request, res: Response) => {
   try {

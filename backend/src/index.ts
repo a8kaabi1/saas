@@ -26,6 +26,7 @@ import publicRoutes from './routes/public';
 import policiesRoutes from './routes/policies';
 import notificationsRoutes from './routes/notifications';
 import slackRoutes from './routes/slack';
+import invitationsRoutes from './routes/invitations';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -77,6 +78,7 @@ app.use('/api/slack', slackRoutes);
 
 // Public routes (no authentication required)
 app.use('/api/public', publicRoutes);
+app.use('/api/invitations', invitationsRoutes);
 
 // 404 handler
 app.use((req, res) => {

@@ -31,6 +31,7 @@ import { PolicyNew } from './pages/PolicyNew';
 import { PolicyDetail } from './pages/PolicyDetail';
 import { SessionTimeoutWarning } from './components/SessionTimeoutWarning';
 import { NotificationSettings } from './pages/settings/NotificationSettings';
+import { AcceptInvitation } from './pages/AcceptInvitation';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -54,6 +55,7 @@ function App() {
           <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password/:token" element={<ResetPassword />} />
+          <Route path="/accept-invitation/:token" element={<AcceptInvitation />} />
           <Route path="/access-denied" element={<AccessDenied />} />
 
           {/* Protected routes */}
