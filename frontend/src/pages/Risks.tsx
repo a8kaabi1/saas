@@ -43,6 +43,7 @@ export function Risks() {
     likelihood: 'medium',
     impact: 'medium',
     mitigationPlan: '',
+    dueDate: '',
   });
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -186,6 +187,7 @@ export function Risks() {
         likelihood: 'medium',
         impact: 'medium',
         mitigationPlan: '',
+        dueDate: '',
       });
       fetchRisks();
     } catch (err: any) {
@@ -500,6 +502,16 @@ export function Risks() {
                     rows={2}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
                     placeholder="How will this risk be mitigated?"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Due Date</label>
+                  <input
+                    type="date"
+                    value={createForm.dueDate}
+                    onChange={(e) => setCreateForm({ ...createForm, dueDate: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
                   />
                 </div>
 

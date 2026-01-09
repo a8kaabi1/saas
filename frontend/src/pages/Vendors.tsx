@@ -39,6 +39,8 @@ export function Vendors() {
     riskTier: 'medium',
     hasDpa: false,
     notes: '',
+    contractStartDate: '',
+    contractEndDate: '',
   });
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -104,6 +106,8 @@ export function Vendors() {
         riskTier: 'medium',
         hasDpa: false,
         notes: '',
+        contractStartDate: '',
+        contractEndDate: '',
       });
       fetchVendors();
     } catch (err: any) {
@@ -386,6 +390,27 @@ export function Vendors() {
                       <option value="high">High</option>
                       <option value="critical">Critical</option>
                     </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Contract Start Date</label>
+                    <input
+                      type="date"
+                      value={createForm.contractStartDate}
+                      onChange={(e) => setCreateForm({ ...createForm, contractStartDate: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Contract End Date</label>
+                    <input
+                      type="date"
+                      value={createForm.contractEndDate}
+                      onChange={(e) => setCreateForm({ ...createForm, contractEndDate: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary"
+                    />
                   </div>
                 </div>
 
