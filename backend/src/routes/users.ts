@@ -501,6 +501,21 @@ router.post('/delete-account', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/users/complete-onboarding - Mark onboarding as complete
+router.post('/complete-onboarding', async (req: Request, res: Response) => {
+  try {
+    await prisma.user.update({
+      where: { id: req.user!.id },
+      data: { onboardingCompleted: true },
+    });
+
+    res.json({ message: 'Onboarding completed successfully' });
+  } catch (error) {
+    console.error('Complete onboarding error:', error);
+    res.status(500).json({ message: 'Failed to complete onboarding' });
+  }
+});
+
 // POST /api/users/export-data - Export user data (PDPL compliance)
 router.post('/export-data', async (req: Request, res: Response) => {
   try {

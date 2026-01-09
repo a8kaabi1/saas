@@ -173,6 +173,7 @@ router.post('/register', async (req: Request, res: Response) => {
         role: result.user.role,
         organizationId: result.organization.id,
         organizationName: result.organization.name,
+        onboardingCompleted: false, // New users haven't completed onboarding
       },
     });
   } catch (error) {
@@ -273,6 +274,7 @@ router.post('/login', async (req: Request, res: Response) => {
         role: user.role,
         organizationId: user.organizationId,
         organizationName: user.organization.name,
+        onboardingCompleted: user.onboardingCompleted,
       },
     });
   } catch (error) {
@@ -401,6 +403,7 @@ router.post('/refresh', async (req: Request, res: Response) => {
         role: user.role,
         organizationId: user.organizationId,
         organizationName: user.organization.name,
+        onboardingCompleted: user.onboardingCompleted,
       },
     });
   } catch (error) {
@@ -621,6 +624,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
         avatarUrl: user.avatarUrl,
         organizationId: user.organizationId,
         organizationName: user.organization.name,
+        onboardingCompleted: user.onboardingCompleted,
       },
     });
   } catch (error) {

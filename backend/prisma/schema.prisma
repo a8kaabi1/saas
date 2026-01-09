@@ -70,6 +70,7 @@ model User {
   passwordResetExpires  DateTime? @map("password_reset_expires")
   lastLoginAt           DateTime? @map("last_login_at")
   notificationPreferences Json?   @default("{}") @map("notification_preferences")
+  onboardingCompleted   Boolean   @default(false) @map("onboarding_completed")
   createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt             DateTime  @updatedAt @map("updated_at")
 

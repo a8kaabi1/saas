@@ -9,6 +9,7 @@ interface User {
   organizationId: string;
   organizationName: string;
   avatarUrl?: string;
+  onboardingCompleted?: boolean;
 }
 
 interface AuthContextType {

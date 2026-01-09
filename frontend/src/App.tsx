@@ -36,6 +36,7 @@ import { PolicyDetail } from './pages/PolicyDetail';
 import { PolicyEdit } from './pages/PolicyEdit';
 import { Reports } from './pages/Reports';
 import { SessionTimeoutWarning } from './components/SessionTimeoutWarning';
+import { OnboardingTour } from './components/OnboardingTour';
 import { NotificationSettings } from './pages/settings/NotificationSettings';
 import { AcceptInvitation } from './pages/AcceptInvitation';
 
@@ -50,6 +51,7 @@ function App() {
     <AuthProvider>
       <div className="min-h-screen bg-background">
         <SessionTimeoutWarning />
+        <OnboardingTour />
         <Routes>
           {/* Public routes */}
           <Route path="/" element={<Landing />} />
