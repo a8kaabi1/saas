@@ -180,4 +180,73 @@ router.delete('/:id', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/notifications/preferences - Get notification preferences
+router.get('/preferences', async (req: Request, res: Response) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.id },
+      select: { notificationPreferences: true },
+    });
+
+    // Default preferences
+    const defaultPreferences = {
+      emailNotifications: true,
+      auditComplete: true,
+      riskAlerts: true,
+      policyUpdates: true,
+      trialExpiring: true,
+      weeklyDigest: false,
+    };
+
+    const preferences = user?.notificationPreferences
+      ? { ...defaultPreferences, ...(user.notificationPreferences as object) }
+      : defaultPreferences;
+
+    res.json({ preferences });
+  } catch (error) {
+    console.error('Get notification preferences error:', error);
+    res.status(500).json({ message: 'Failed to get notification preferences' });
+  }
+});
+
+// PUT /api/notifications/preferences - Update notification preferences
+router.put('/preferences', async (req: Request, res: Response) => {
+  try {
+    const preferences = req.body;
+
+    // Validate preferences object
+    const validKeys = [
+      'emailNotifications',
+      'auditComplete',
+      'riskAlerts',
+      'policyUpdates',
+      'trialExpiring',
+      'weeklyDigest',
+    ];
+
+    const sanitizedPreferences: Record<string, boolean> = {};
+    for (const key of validKeys) {
+      if (typeof preferences[key] === 'boolean') {
+        sanitizedPreferences[key] = preferences[key];
+      }
+    }
+
+    const user = await prisma.user.update({
+      where: { id: req.user!.id },
+      data: {
+        notificationPreferences: sanitizedPreferences,
+      },
+      select: { notificationPreferences: true },
+    });
+
+    res.json({
+      preferences: user.notificationPreferences,
+      message: 'Notification preferences updated',
+    });
+  } catch (error) {
+    console.error('Update notification preferences error:', error);
+    res.status(500).json({ message: 'Failed to update notification preferences' });
+  }
+});
+
 export default router;

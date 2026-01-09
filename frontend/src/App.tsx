@@ -30,6 +30,7 @@ import { Policies } from './pages/Policies';
 import { PolicyNew } from './pages/PolicyNew';
 import { PolicyDetail } from './pages/PolicyDetail';
 import { SessionTimeoutWarning } from './components/SessionTimeoutWarning';
+import { NotificationSettings } from './pages/settings/NotificationSettings';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -186,6 +187,12 @@ function App() {
           <Route path="/settings/organization" element={
             <ProtectedRoute>
               <Organization />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/settings/notifications" element={
+            <ProtectedRoute>
+              <NotificationSettings />
             </ProtectedRoute>
           } />
 

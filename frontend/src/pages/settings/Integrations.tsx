@@ -6,9 +6,13 @@ import { PasswordConfirmModal } from '../../components/PasswordConfirmModal';
 interface ApiKey {
   id: string;
   name: string;
-  prefix: string;
+  keyPrefix: string;
   createdAt: string;
-  lastUsed: string | null;
+  lastUsedAt: string | null;
+  createdBy?: {
+    fullName: string;
+    email: string;
+  };
 }
 
 interface Subscription {
@@ -18,16 +22,34 @@ interface Subscription {
   };
 }
 
+interface SlackConfig {
+  channelName: string;
+  notificationTriggers: string[];
+  isActive: boolean;
+  hasWebhookUrl: boolean;
+}
+
 export function Integrations() {
   const { user, logout, token } = useAuth();
   const [showApiKeyModal, setShowApiKeyModal] = useState(false);
   const [apiKeyName, setApiKeyName] = useState('');
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
-  const [apiKeys, _setApiKeys] = useState<ApiKey[]>([]);
+  const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [showSsoModal, setShowSsoModal] = useState(false);
   const [ssoConfig, setSsoConfig] = useState({ clientId: '', tenantId: '' });
+
+  // Slack integration state
+  const [showSlackModal, setShowSlackModal] = useState(false);
+  const [slackConfig, setSlackConfig] = useState<SlackConfig | null>(null);
+  const [slackForm, setSlackForm] = useState({
+    webhookUrl: '',
+    channelName: '',
+    notificationTriggers: ['audit_complete', 'risk_created'] as string[],
+  });
+  const [slackSaving, setSlackSaving] = useState(false);
+  const [slackTesting, setSlackTesting] = useState(false);
 
   // Check if organization has Enterprise tier
   const isEnterpriseTier = subscription?.package?.slug === 'enterprise';
@@ -52,6 +74,58 @@ export function Integrations() {
     fetchSubscription();
   }, [token]);
 
+  // Fetch Slack configuration
+  useEffect(() => {
+    const fetchSlackConfig = async () => {
+      try {
+        const response = await fetch('http://localhost:3001/api/slack/config', {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (data.configured) {
+            setSlackConfig(data.config);
+            setSlackForm({
+              webhookUrl: '', // Don't expose webhook URL
+              channelName: data.config.channelName || '',
+              notificationTriggers: data.config.notificationTriggers || [],
+            });
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch Slack config:', error);
+      }
+    };
+    if (token) {
+      fetchSlackConfig();
+    }
+  }, [token]);
+
+  // Fetch API keys
+  const fetchApiKeys = async () => {
+    try {
+      const response = await fetch('http://localhost:3001/api/api-keys', {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setApiKeys(data.apiKeys || []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch API keys:', error);
+    }
+  };
+
+  useEffect(() => {
+    if (token) {
+      fetchApiKeys();
+    }
+  }, [token]);
+
   const handleGenerateApiKey = async (password: string) => {
     const response = await fetch('http://localhost:3001/api/api-keys', {
       method: 'POST',
@@ -71,6 +145,31 @@ export function Integrations() {
     setGeneratedKey(data.apiKey);
     setApiKeyName('');
     setMessage({ type: 'success', text: 'API key generated successfully. Make sure to copy it now - you won\'t be able to see it again!' });
+    // Refresh the API keys list
+    fetchApiKeys();
+  };
+
+  const handleRevokeApiKey = async (id: string, name: string) => {
+    if (!confirm(`Are you sure you want to revoke the API key "${name}"? This action cannot be undone.`)) {
+      return;
+    }
+    try {
+      const response = await fetch(`http://localhost:3001/api/api-keys/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+      if (response.ok) {
+        setMessage({ type: 'success', text: 'API key revoked successfully' });
+        fetchApiKeys();
+      } else {
+        const data = await response.json();
+        setMessage({ type: 'error', text: data.message || 'Failed to revoke API key' });
+      }
+    } catch (error) {
+      setMessage({ type: 'error', text: 'Failed to revoke API key' });
+    }
   };
 
   const handleOpenGenerateModal = () => {
@@ -85,6 +184,86 @@ export function Integrations() {
     navigator.clipboard.writeText(text);
     setMessage({ type: 'success', text: 'API key copied to clipboard!' });
   };
+
+  const handleSaveSlackConfig = async () => {
+    if (!slackForm.channelName.trim()) {
+      setMessage({ type: 'error', text: 'Please enter a channel name' });
+      return;
+    }
+    if (!slackConfig && !slackForm.webhookUrl.trim()) {
+      setMessage({ type: 'error', text: 'Please enter a webhook URL' });
+      return;
+    }
+
+    setSlackSaving(true);
+    try {
+      const response = await fetch('http://localhost:3001/api/slack/config', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          ...(slackForm.webhookUrl && { webhookUrl: slackForm.webhookUrl }),
+          channelName: slackForm.channelName,
+          notificationTriggers: slackForm.notificationTriggers,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to save Slack configuration');
+      }
+
+      setSlackConfig(data.config);
+      setSlackForm(prev => ({ ...prev, webhookUrl: '' })); // Clear webhook URL after save
+      setMessage({ type: 'success', text: 'Slack integration saved successfully!' });
+      setShowSlackModal(false);
+    } catch (error: any) {
+      setMessage({ type: 'error', text: error.message || 'Failed to save Slack configuration' });
+    } finally {
+      setSlackSaving(false);
+    }
+  };
+
+  const handleTestSlack = async () => {
+    setSlackTesting(true);
+    try {
+      const response = await fetch('http://localhost:3001/api/slack/test', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to test Slack integration');
+      }
+
+      setMessage({ type: 'success', text: data.message });
+    } catch (error: any) {
+      setMessage({ type: 'error', text: error.message || 'Failed to test Slack integration' });
+    } finally {
+      setSlackTesting(false);
+    }
+  };
+
+  const toggleNotificationTrigger = (trigger: string) => {
+    setSlackForm(prev => ({
+      ...prev,
+      notificationTriggers: prev.notificationTriggers.includes(trigger)
+        ? prev.notificationTriggers.filter(t => t !== trigger)
+        : [...prev.notificationTriggers, trigger],
+    }));
+  };
+
+  const notificationTriggerOptions = [
+    { id: 'audit_complete', label: 'Audit Completed', description: 'When an audit is marked complete' },
+    { id: 'audit_started', label: 'Audit Started', description: 'When a new audit begins' },
+    { id: 'risk_created', label: 'New Risk Created', description: 'When a new risk is identified' },
+    { id: 'policy_review', label: 'Policy Review Due', description: 'When policies need review' },
+  ];
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -180,14 +359,35 @@ export function Integrations() {
                       <path d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zM6.313 15.165a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313zM8.834 5.042a2.528 2.528 0 0 1-2.521-2.52A2.528 2.528 0 0 1 8.834 0a2.528 2.528 0 0 1 2.521 2.522v2.52H8.834zM8.834 6.313a2.528 2.528 0 0 1 2.521 2.521 2.528 2.528 0 0 1-2.521 2.521H2.522A2.528 2.528 0 0 1 0 8.834a2.528 2.528 0 0 1 2.522-2.521h6.312zM18.956 8.834a2.528 2.528 0 0 1 2.522-2.521A2.528 2.528 0 0 1 24 8.834a2.528 2.528 0 0 1-2.522 2.521h-2.522V8.834zM17.688 8.834a2.528 2.528 0 0 1-2.523 2.521 2.527 2.527 0 0 1-2.52-2.521V2.522A2.527 2.527 0 0 1 15.165 0a2.528 2.528 0 0 1 2.523 2.522v6.312zM15.165 18.956a2.528 2.528 0 0 1 2.523 2.522A2.528 2.528 0 0 1 15.165 24a2.527 2.527 0 0 1-2.52-2.522v-2.522h2.52zM15.165 17.688a2.527 2.527 0 0 1-2.52-2.523 2.526 2.526 0 0 1 2.52-2.52h6.313A2.527 2.527 0 0 1 24 15.165a2.528 2.528 0 0 1-2.522 2.523h-6.313z"/>
                     </svg>
                   </div>
-                  <div className="ml-4">
+                  <div className="ml-4 flex-1">
                     <h3 className="text-lg font-semibold text-gray-900">Slack</h3>
-                    <p className="text-sm text-gray-600">Get notified in Slack</p>
+                    <p className="text-sm text-gray-600">
+                      {slackConfig ? `Connected to #${slackConfig.channelName}` : 'Get notified in Slack'}
+                    </p>
                   </div>
+                  {slackConfig && (
+                    <span className="px-2 py-1 text-xs font-medium bg-green-100 text-green-800 rounded-full">
+                      Connected
+                    </span>
+                  )}
                 </div>
-                <button className="w-full px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
-                  Connect Slack
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setShowSlackModal(true)}
+                    className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors"
+                  >
+                    {slackConfig ? 'Configure' : 'Connect Slack'}
+                  </button>
+                  {slackConfig && (
+                    <button
+                      onClick={handleTestSlack}
+                      disabled={slackTesting}
+                      className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-50"
+                    >
+                      {slackTesting ? 'Testing...' : 'Test'}
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Azure AD SSO */}
@@ -301,10 +501,14 @@ export function Integrations() {
                         <div>
                           <p className="font-medium text-gray-900">{key.name}</p>
                           <p className="text-sm text-gray-500">
-                            {key.prefix}... | Created: {new Date(key.createdAt).toLocaleDateString()}
+                            {key.keyPrefix}... | Created: {new Date(key.createdAt).toLocaleDateString()}
+                            {key.lastUsedAt && ` | Last used: ${new Date(key.lastUsedAt).toLocaleDateString()}`}
                           </p>
                         </div>
-                        <button className="text-red-600 hover:text-red-800 text-sm">
+                        <button
+                          onClick={() => handleRevokeApiKey(key.id, key.name)}
+                          className="text-red-600 hover:text-red-800 text-sm font-medium"
+                        >
                           Revoke
                         </button>
                       </div>
@@ -396,6 +600,116 @@ export function Integrations() {
                   type="button"
                   className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary sm:mt-0 sm:col-start-1 sm:text-sm"
                   onClick={() => setShowSsoModal(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Slack Configuration Modal */}
+      {showSlackModal && (
+        <div className="fixed inset-0 z-50 overflow-y-auto">
+          <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+            <div className="fixed inset-0 transition-opacity" aria-hidden="true" onClick={() => setShowSlackModal(false)}>
+              <div className="absolute inset-0 bg-gray-500 opacity-75"></div>
+            </div>
+            <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <div className="inline-block align-bottom bg-white rounded-lg px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full sm:p-6">
+              <div>
+                <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-purple-100">
+                  <svg className="w-6 h-6 text-purple-600" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zM6.313 15.165a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313zM8.834 5.042a2.528 2.528 0 0 1-2.521-2.52A2.528 2.528 0 0 1 8.834 0a2.528 2.528 0 0 1 2.521 2.522v2.52H8.834zM8.834 6.313a2.528 2.528 0 0 1 2.521 2.521 2.528 2.528 0 0 1-2.521 2.521H2.522A2.528 2.528 0 0 1 0 8.834a2.528 2.528 0 0 1 2.522-2.521h6.312zM18.956 8.834a2.528 2.528 0 0 1 2.522-2.521A2.528 2.528 0 0 1 24 8.834a2.528 2.528 0 0 1-2.522 2.521h-2.522V8.834zM17.688 8.834a2.528 2.528 0 0 1-2.523 2.521 2.527 2.527 0 0 1-2.52-2.521V2.522A2.527 2.527 0 0 1 15.165 0a2.528 2.528 0 0 1 2.523 2.522v6.312zM15.165 18.956a2.528 2.528 0 0 1 2.523 2.522A2.528 2.528 0 0 1 15.165 24a2.527 2.527 0 0 1-2.52-2.522v-2.522h2.52zM15.165 17.688a2.527 2.527 0 0 1-2.52-2.523 2.526 2.526 0 0 1 2.52-2.52h6.313A2.527 2.527 0 0 1 24 15.165a2.528 2.528 0 0 1-2.522 2.523h-6.313z"/>
+                  </svg>
+                </div>
+                <div className="mt-3 text-center sm:mt-5">
+                  <h3 className="text-lg leading-6 font-medium text-gray-900">
+                    Configure Slack Integration
+                  </h3>
+                  <div className="mt-2">
+                    <p className="text-sm text-gray-500">
+                      Connect your Slack workspace to receive notifications about audits, risks, and policies.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 space-y-4">
+                <div>
+                  <label htmlFor="webhookUrl" className="block text-sm font-medium text-gray-700">
+                    Webhook URL {slackConfig?.hasWebhookUrl && <span className="text-green-600">(configured)</span>}
+                  </label>
+                  <input
+                    type="text"
+                    id="webhookUrl"
+                    value={slackForm.webhookUrl}
+                    onChange={(e) => setSlackForm({ ...slackForm, webhookUrl: e.target.value })}
+                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-purple-500 focus:border-purple-500 sm:text-sm"
+                    placeholder={slackConfig?.hasWebhookUrl ? 'Enter new URL to update' : 'https://hooks.slack.com/services/...'}
+                  />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Get this from your Slack App's Incoming Webhooks settings
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="channelName" className="block text-sm font-medium text-gray-700">
+                    Channel Name
+                  </label>
+                  <div className="mt-1 relative">
+                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-500">#</span>
+                    <input
+                      type="text"
+                      id="channelName"
+                      value={slackForm.channelName}
+                      onChange={(e) => setSlackForm({ ...slackForm, channelName: e.target.value })}
+                      className="block w-full pl-7 border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-purple-500 focus:border-purple-500 sm:text-sm"
+                      placeholder="auditai-notifications"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Notification Triggers
+                  </label>
+                  <div className="space-y-2">
+                    {notificationTriggerOptions.map((option) => (
+                      <label
+                        key={option.id}
+                        className="flex items-start p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={slackForm.notificationTriggers.includes(option.id)}
+                          onChange={() => toggleNotificationTrigger(option.id)}
+                          className="mt-0.5 h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
+                        />
+                        <div className="ml-3">
+                          <span className="text-sm font-medium text-gray-900">{option.label}</span>
+                          <p className="text-xs text-gray-500">{option.description}</p>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 sm:mt-6 sm:grid sm:grid-cols-2 sm:gap-3 sm:grid-flow-row-dense">
+                <button
+                  type="button"
+                  disabled={slackSaving}
+                  className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-purple-600 text-base font-medium text-white hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 sm:col-start-2 sm:text-sm disabled:opacity-50"
+                  onClick={handleSaveSlackConfig}
+                >
+                  {slackSaving ? 'Saving...' : 'Save Configuration'}
+                </button>
+                <button
+                  type="button"
+                  className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 sm:mt-0 sm:col-start-1 sm:text-sm"
+                  onClick={() => setShowSlackModal(false)}
                 >
                   Cancel
                 </button>
