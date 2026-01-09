@@ -555,6 +555,164 @@ router.delete('/:id', authorize('org_admin'), async (req: Request, res: Response
   }
 });
 
+// POST /api/policies/:id/controls - Map controls to policy (non-viewer roles only)
+router.post('/:id/controls', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { controlIds } = req.body;
+
+    if (!controlIds || !Array.isArray(controlIds)) {
+      res.status(400).json({ message: 'Control IDs array is required' });
+      return;
+    }
+
+    // Verify policy belongs to organization
+    const existingPolicy = await prisma.policy.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!existingPolicy) {
+      res.status(404).json({ message: 'Policy not found' });
+      return;
+    }
+
+    // Create mappings (skip duplicates with skipDuplicates)
+    const mappings = await prisma.policyControlMapping.createMany({
+      data: controlIds.map((controlId: string) => ({
+        policyId: id,
+        controlId,
+      })),
+      skipDuplicates: true,
+    });
+
+    // Get updated policy with control mappings
+    const policy = await prisma.policy.findUnique({
+      where: { id },
+      include: {
+        controlMappings: {
+          include: {
+            control: {
+              select: {
+                id: true,
+                code: true,
+                title: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    res.json({ policy, mappingsCreated: mappings.count, message: 'Controls mapped successfully' });
+  } catch (error) {
+    console.error('Map controls to policy error:', error);
+    res.status(500).json({ message: 'Failed to map controls to policy' });
+  }
+});
+
+// PUT /api/policies/:id/controls - Replace all control mappings for policy (non-viewer roles only)
+router.put('/:id/controls', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { controlIds } = req.body;
+
+    if (!controlIds || !Array.isArray(controlIds)) {
+      res.status(400).json({ message: 'Control IDs array is required' });
+      return;
+    }
+
+    // Verify policy belongs to organization
+    const existingPolicy = await prisma.policy.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!existingPolicy) {
+      res.status(404).json({ message: 'Policy not found' });
+      return;
+    }
+
+    // Replace all mappings in a transaction
+    await prisma.$transaction(async (tx) => {
+      // Delete existing mappings
+      await tx.policyControlMapping.deleteMany({
+        where: { policyId: id },
+      });
+
+      // Create new mappings
+      if (controlIds.length > 0) {
+        await tx.policyControlMapping.createMany({
+          data: controlIds.map((controlId: string) => ({
+            policyId: id,
+            controlId,
+          })),
+        });
+      }
+    });
+
+    // Get updated policy with control mappings
+    const policy = await prisma.policy.findUnique({
+      where: { id },
+      include: {
+        controlMappings: {
+          include: {
+            control: {
+              select: {
+                id: true,
+                code: true,
+                title: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    res.json({ policy, message: 'Control mappings updated successfully' });
+  } catch (error) {
+    console.error('Update control mappings error:', error);
+    res.status(500).json({ message: 'Failed to update control mappings' });
+  }
+});
+
+// DELETE /api/policies/:id/controls/:controlId - Remove a control mapping (non-viewer roles only)
+router.delete('/:id/controls/:controlId', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id, controlId } = req.params;
+
+    // Verify policy belongs to organization
+    const existingPolicy = await prisma.policy.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!existingPolicy) {
+      res.status(404).json({ message: 'Policy not found' });
+      return;
+    }
+
+    // Delete the mapping
+    await prisma.policyControlMapping.deleteMany({
+      where: {
+        policyId: id,
+        controlId,
+      },
+    });
+
+    res.json({ message: 'Control mapping removed successfully' });
+  } catch (error) {
+    console.error('Remove control mapping error:', error);
+    res.status(500).json({ message: 'Failed to remove control mapping' });
+  }
+});
+
 // GET /api/policies/:id/versions - Get all versions of a policy
 router.get('/:id/versions', async (req: Request, res: Response): Promise<void> => {
   try {

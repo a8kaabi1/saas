@@ -941,3 +941,87 @@ Percentage: 56.7%
 1. Continue with Feature #227: User profile editing
 2. Implement remaining user management features
 3. When browser MCP reconnects, do full UI verification
+
+---
+
+## Session 11 - Analysis Retry & Certificate Digital Signatures
+
+### Date: 2026-01-09
+
+### Completed Tasks
+
+#### 1. Feature #239: Analysis Retry on Failure
+- Triggered analysis failure using `simulateFailure=true` parameter
+- Verified UI shows "Analysis Failed" with error message
+- Clicked "Retry Analysis" button
+- Verified analysis restarts with progress indicator
+- Verified analysis completes successfully showing compliance score
+
+#### 2. Feature #240: Certificate Digital Signature (Ed25519)
+- Created `/backend/src/utils/crypto.ts` with Ed25519 signing utilities
+- Implemented `signCertificate()` function for signing certificate data
+- Implemented `verifyCertificateSignature()` function for verification
+- Updated certificate creation to automatically sign with Ed25519
+- Added `/api/certificates/:id/verify` endpoint for signature verification
+- Added `/api/certificates/public-key/pem` endpoint for public key retrieval
+- Updated PDF generation to display digital signature
+
+#### 3. Feature #241: Certificate QR Code Verification
+- Verified QR code in certificate PDF links to verification URL
+- Tested `/verify-certificate/{certificateNumber}` public page
+- Verified certificate details displayed:
+  - Organization name, audit name
+  - Certification level (bronze/silver/gold)
+  - Overall score with progress bar
+  - Issue and expiry dates
+  - Compliance frameworks
+  - Certified AI systems
+  - Trial badge for trial certificates
+
+### Files Created
+- `backend/src/utils/crypto.ts` - Ed25519 key generation, signing, verification
+
+### Files Modified
+- `backend/src/routes/certificates.ts` - Added signature creation, verify endpoint, public key endpoint, PDF signature display
+
+### Features Verified and Passing
+
+| Feature | Name | Verification Method |
+|---------|------|---------------------|
+| #239 | Analysis retry on failure | Browser: Triggered failure, saw error, clicked retry, verified completion |
+| #240 | Certificate digital signature | API: Created cert with signature, verified via /verify endpoint |
+| #241 | Certificate QR code verification | Browser: Navigated to verification URL, verified details displayed |
+
+### Feature Statistics
+```
+Total Features: 275
+Passing: 171
+In Progress: 0
+Percentage: 62.2%
+```
+
+### Progress This Session
+- Started: 168 passing (61.1%)
+- Ended: 171 passing (62.2%)
+- Features completed: 3 (#239, #240, #241)
+
+### Screenshots Captured
+- `analysis-failed-state.png` - Analysis failed with error message and retry button
+- `analysis-retry-in-progress.png` - Actually shows completed state with 68% score
+- `certificate-download-available.png` - Audit detail with Download Certificate button
+- `certificate-qr-verification.png` - Public verification page showing certificate details
+
+### Git Commits This Session
+1. "Add Ed25519 digital signatures for certificates"
+
+### Session End State
+- Servers: Backend (port 3001) and Frontend (port 5173) running
+- Database: PostgreSQL with test data
+- Git: All changes committed
+- Features: 171/275 passing (62.2%)
+- Browser MCP: Working
+
+### Next Steps for Future Sessions
+1. Continue with Feature #242 and beyond
+2. Implement remaining certificate features
+3. Complete integration and functional tests
