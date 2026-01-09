@@ -863,3 +863,81 @@ Percentage: 44.4%
 1. Continue with Feature #183: Package limits enforcement
 2. Implement remaining subscription features
 3. When browser MCP reconnects, verify skipped browser-dependent features
+
+---
+
+## Session 10 - User Invitation System & Role Management
+
+### Date: 2026-01-09
+
+### Completed Tasks
+
+#### 1. User Invitation Flow (Feature #223, #224)
+- Created `/api/invitations/:token` GET endpoint for invitation details
+- Created `/api/invitations/:token/accept` POST endpoint for accepting invitations
+- Added new `AcceptInvitation.tsx` page component
+- Added route `/accept-invitation/:token` in App.tsx
+- Invitation shows organization name, role, inviter name
+- User creates account with password, auto-logged in on acceptance
+
+#### 2. Change User Role (Feature #225)
+- Added "Change Role" button to Users page
+- Created role change modal with dropdown
+- Updated user's role via PUT /api/users/:id/role
+- Verified permissions change (contributor loses audit creation)
+
+#### 3. Remove User (Feature #226)
+- Added "Remove" button with confirmation modal
+- Modal shows user details before deletion
+- Calls DELETE /api/users/:id endpoint
+- Verified user removed from list and cannot login
+
+### Files Created
+- `backend/src/routes/invitations.ts` - Invitation API routes
+- `frontend/src/pages/AcceptInvitation.tsx` - Accept invitation page
+
+### Files Modified
+- `backend/src/index.ts` - Added invitations route
+- `frontend/src/App.tsx` - Added AcceptInvitation route
+- `frontend/src/pages/settings/Users.tsx` - Added role change and remove user functionality
+
+### Features Verified and Passing
+
+| Feature | Name | Verification Method |
+|---------|------|---------------------|
+| #223 | Invite user by email | UI: Modal, API creates invitation, email logged to console |
+| #224 | Accept invitation flow | API: User created, auto-login, correct role assigned |
+| #225 | Change user role | API: Role updated, permissions changed accordingly |
+| #226 | Remove user from organization | API: User deleted, cannot login anymore |
+
+### Feature Statistics
+```
+Total Features: 275
+Passing: 156
+In Progress: 0
+Percentage: 56.7%
+```
+
+### Progress This Session
+- Started: 152 passing (55.3%)
+- Ended: 156 passing (56.7%)
+- Features completed: 4 (#223, #224, #225, #226)
+
+### Test Users Created This Session
+- testadmin@auditai.com (org_admin) - Test Org
+- invited-user@testorg.com (was created and deleted during testing)
+
+### Git Commits This Session
+1. "Add user invitation system and role management"
+
+### Session End State
+- Servers: Backend (port 3001) and Frontend (port 5173) running
+- Database: PostgreSQL with test data
+- Git: All changes committed
+- Features: 156/275 passing (56.7%)
+- Browser MCP: Disconnected during session, verified via API
+
+### Next Steps for Future Sessions
+1. Continue with Feature #227: User profile editing
+2. Implement remaining user management features
+3. When browser MCP reconnects, do full UI verification
