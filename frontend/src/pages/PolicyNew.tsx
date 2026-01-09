@@ -17,6 +17,136 @@ const categories = [
   'Documentation',
 ];
 
+// Policy templates
+const policyTemplates = [
+  {
+    id: 'ai-ethics',
+    name: 'AI Ethics Policy',
+    category: 'AI Ethics',
+    summary: 'Establishes ethical principles and guidelines for AI development and deployment within the organization.',
+    content: `<h1>AI Ethics Policy</h1>
+<h2>1. Purpose</h2>
+<p>This policy establishes the ethical principles and guidelines that govern the development, deployment, and use of artificial intelligence systems within our organization.</p>
+
+<h2>2. Scope</h2>
+<p>This policy applies to all employees, contractors, and third parties involved in AI-related activities.</p>
+
+<h2>3. Core Principles</h2>
+<ul>
+<li><strong>Fairness:</strong> AI systems must be designed and deployed to avoid discrimination and ensure equitable treatment.</li>
+<li><strong>Transparency:</strong> AI decision-making processes should be explainable and auditable.</li>
+<li><strong>Accountability:</strong> Clear ownership and responsibility for AI systems must be established.</li>
+<li><strong>Privacy:</strong> AI systems must respect user privacy and data protection requirements.</li>
+<li><strong>Safety:</strong> AI systems must be designed with appropriate safeguards to prevent harm.</li>
+</ul>
+
+<h2>4. Implementation</h2>
+<p>All AI projects must undergo an ethics review before deployment. Teams must document ethical considerations and mitigation strategies.</p>
+
+<h2>5. Review</h2>
+<p>This policy will be reviewed annually and updated as necessary to reflect evolving best practices and regulatory requirements.</p>`
+  },
+  {
+    id: 'data-privacy',
+    name: 'AI Data Privacy Policy',
+    category: 'Data Privacy',
+    summary: 'Defines requirements for handling personal data in AI systems, ensuring compliance with privacy regulations.',
+    content: `<h1>AI Data Privacy Policy</h1>
+<h2>1. Purpose</h2>
+<p>This policy defines the requirements for collecting, processing, and storing personal data used in AI systems.</p>
+
+<h2>2. Data Collection</h2>
+<ul>
+<li>Only collect data necessary for the AI system's intended purpose</li>
+<li>Obtain proper consent where required by law</li>
+<li>Document all data sources and their legal basis</li>
+</ul>
+
+<h2>3. Data Processing</h2>
+<ul>
+<li>Implement data minimization principles</li>
+<li>Apply appropriate anonymization or pseudonymization techniques</li>
+<li>Ensure data accuracy and quality</li>
+</ul>
+
+<h2>4. Data Retention</h2>
+<p>Personal data used for AI training and inference shall be retained only as long as necessary for the specified purpose.</p>
+
+<h2>5. Data Subject Rights</h2>
+<p>Processes must be in place to handle data subject requests including access, rectification, and deletion.</p>
+
+<h2>6. Cross-Border Transfers</h2>
+<p>Data transfers outside the jurisdiction must comply with applicable transfer mechanisms and regulations.</p>`
+  },
+  {
+    id: 'model-governance',
+    name: 'AI Model Governance Policy',
+    category: 'Model Governance',
+    summary: 'Establishes governance framework for AI model lifecycle management including development, validation, and monitoring.',
+    content: `<h1>AI Model Governance Policy</h1>
+<h2>1. Purpose</h2>
+<p>This policy establishes the governance framework for managing the entire lifecycle of AI models from development through retirement.</p>
+
+<h2>2. Model Development</h2>
+<ul>
+<li>All AI models must have documented requirements and specifications</li>
+<li>Development must follow approved methodologies and coding standards</li>
+<li>Version control must be maintained for all model artifacts</li>
+</ul>
+
+<h2>3. Model Validation</h2>
+<ul>
+<li>Independent validation required before production deployment</li>
+<li>Performance metrics must meet predefined thresholds</li>
+<li>Bias testing must be conducted and documented</li>
+</ul>
+
+<h2>4. Model Deployment</h2>
+<ul>
+<li>Deployment requires approval from designated model owner</li>
+<li>Production environment must meet security requirements</li>
+<li>Rollback procedures must be documented and tested</li>
+</ul>
+
+<h2>5. Model Monitoring</h2>
+<p>All production models must be continuously monitored for performance degradation, data drift, and concept drift.</p>
+
+<h2>6. Model Retirement</h2>
+<p>Models must be properly decommissioned following documented procedures, including data archival and stakeholder notification.</p>`
+  },
+  {
+    id: 'risk-management',
+    name: 'AI Risk Management Policy',
+    category: 'Risk Management',
+    summary: 'Defines the framework for identifying, assessing, and mitigating risks associated with AI systems.',
+    content: `<h1>AI Risk Management Policy</h1>
+<h2>1. Purpose</h2>
+<p>This policy establishes the framework for identifying, assessing, mitigating, and monitoring risks associated with AI systems.</p>
+
+<h2>2. Risk Categories</h2>
+<ul>
+<li><strong>Technical Risks:</strong> Model performance, data quality, system reliability</li>
+<li><strong>Ethical Risks:</strong> Bias, fairness, transparency concerns</li>
+<li><strong>Regulatory Risks:</strong> Compliance with applicable laws and regulations</li>
+<li><strong>Operational Risks:</strong> Business continuity, resource availability</li>
+<li><strong>Reputational Risks:</strong> Public perception and stakeholder trust</li>
+</ul>
+
+<h2>3. Risk Assessment</h2>
+<p>All AI systems must undergo a risk assessment before deployment. Risk levels shall be classified as Low, Medium, High, or Critical.</p>
+
+<h2>4. Risk Mitigation</h2>
+<p>Appropriate controls must be implemented based on risk level. High and Critical risks require documented mitigation plans approved by senior leadership.</p>
+
+<h2>5. Risk Monitoring</h2>
+<p>Ongoing monitoring of risk indicators with regular reporting to the risk committee.</p>
+
+<h2>6. Incident Response</h2>
+<p>Clear procedures must be established for responding to AI-related incidents, including escalation paths and communication protocols.</p>`
+  },
+];
+
+
 // Editor toolbar button component
 function ToolbarButton({
   onClick,
@@ -57,6 +187,7 @@ export function PolicyNew() {
   const [reviewDate, setReviewDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [selectedTemplate, setSelectedTemplate] = useState('');
 
   // Initialize TipTap editor
   const editor = useEditor({
@@ -74,6 +205,20 @@ export function PolicyNew() {
       },
     },
   });
+
+  // Handle template selection
+  const handleTemplateSelect = (templateId: string) => {
+    setSelectedTemplate(templateId);
+    const template = policyTemplates.find(t => t.id === templateId);
+    if (template) {
+      setTitle(template.name);
+      setSummary(template.summary);
+      setCategory(template.category);
+      if (editor) {
+        editor.commands.setContent(template.content);
+      }
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -174,6 +319,27 @@ export function PolicyNew() {
                 {error}
               </div>
             )}
+
+            {/* Template Selection */}
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+              <label htmlFor="template" className="block text-sm font-medium text-blue-800 mb-2">
+                Start from a Template (Optional)
+              </label>
+              <select
+                id="template"
+                value={selectedTemplate}
+                onChange={(e) => handleTemplateSelect(e.target.value)}
+                className="w-full px-3 py-2 border border-blue-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent bg-white"
+              >
+                <option value="">Select a template to get started...</option>
+                {policyTemplates.map(template => (
+                  <option key={template.id} value={template.id}>{template.name}</option>
+                ))}
+              </select>
+              <p className="mt-2 text-xs text-blue-600">
+                Selecting a template will pre-fill the form. You can customize the content after selection.
+              </p>
+            </div>
 
             {/* Title */}
             <div>
