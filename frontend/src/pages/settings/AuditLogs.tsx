@@ -27,6 +27,12 @@ const actionLabels: Record<string, { label: string; color: string }> = {
   password_reset_request: { label: 'Password Reset Request', color: 'bg-orange-100 text-orange-800' },
   password_reset_complete: { label: 'Password Reset Complete', color: 'bg-purple-100 text-purple-800' },
   token_refresh: { label: 'Token Refresh', color: 'bg-gray-100 text-gray-600' },
+  invitation_accepted: { label: 'Invitation Accepted', color: 'bg-green-100 text-green-800' },
+  account_deletion: { label: 'Account Deleted', color: 'bg-red-100 text-red-800' },
+  data_export: { label: 'Data Export', color: 'bg-blue-100 text-blue-800' },
+  ai_system_created: { label: 'AI System Created', color: 'bg-blue-100 text-blue-800' },
+  ai_system_updated: { label: 'AI System Updated', color: 'bg-yellow-100 text-yellow-800' },
+  ai_system_deleted: { label: 'AI System Deleted', color: 'bg-red-100 text-red-800' },
 };
 
 export function AuditLogs() {
@@ -184,10 +190,22 @@ export function AuditLogs() {
                 className="px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"
               >
                 <option value="">All Events</option>
-                <option value="login_success">Login Success</option>
-                <option value="login_failed">Login Failed</option>
-                <option value="logout">Logout</option>
-                <option value="password_change">Password Change</option>
+                <optgroup label="Authentication">
+                  <option value="login_success">Login Success</option>
+                  <option value="login_failed">Login Failed</option>
+                  <option value="logout">Logout</option>
+                  <option value="password_change">Password Change</option>
+                </optgroup>
+                <optgroup label="Account">
+                  <option value="invitation_accepted">Invitation Accepted</option>
+                  <option value="account_deletion">Account Deleted</option>
+                  <option value="data_export">Data Export</option>
+                </optgroup>
+                <optgroup label="AI Systems">
+                  <option value="ai_system_created">AI System Created</option>
+                  <option value="ai_system_updated">AI System Updated</option>
+                  <option value="ai_system_deleted">AI System Deleted</option>
+                </optgroup>
               </select>
               <span className="text-sm text-gray-500">
                 Showing {logs.length} of {total} events

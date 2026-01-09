@@ -222,6 +222,20 @@ router.post('/', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Respo
       },
     });
 
+    // Log the creation
+    await prisma.auditLog.create({
+      data: {
+        organizationId: req.user!.organizationId,
+        userId: req.user!.id,
+        action: 'ai_system_created',
+        resourceType: 'ai_system',
+        resourceId: aiSystem.id,
+        details: { name: aiSystem.name },
+        ipAddress: req.ip || 'unknown',
+        userAgent: req.get('user-agent') || null,
+      },
+    });
+
     res.status(201).json({ aiSystem });
   } catch (error) {
     console.error('Create AI system error:', error);
@@ -257,6 +271,20 @@ router.put('/:id', authorize(...NON_VIEWER_ROLES), async (req: Request, res: Res
       data: updateData,
     });
 
+    // Log the update
+    await prisma.auditLog.create({
+      data: {
+        organizationId: req.user!.organizationId,
+        userId: req.user!.id,
+        action: 'ai_system_updated',
+        resourceType: 'ai_system',
+        resourceId: aiSystem.id,
+        details: { name: aiSystem.name, updatedFields: Object.keys(updateData) },
+        ipAddress: req.ip || 'unknown',
+        userAgent: req.get('user-agent') || null,
+      },
+    });
+
     res.json({ aiSystem });
   } catch (error) {
     console.error('Update AI system error:', error);
@@ -281,6 +309,9 @@ router.delete('/:id', authorize(...NON_VIEWER_ROLES), async (req: Request, res: 
       return res.status(404).json({ message: 'AI system not found' });
     }
 
+    // Store name for audit log before deletion
+    const systemName = existingSystem.name;
+
     // Delete related records first
     await prisma.aiSystemFramework.deleteMany({ where: { aiSystemId: id } });
     await prisma.auditAiSystem.deleteMany({ where: { aiSystemId: id } });
@@ -288,6 +319,20 @@ router.delete('/:id', authorize(...NON_VIEWER_ROLES), async (req: Request, res: 
     await prisma.vendorAiSystemLink.deleteMany({ where: { aiSystemId: id } });
 
     await prisma.aiSystem.delete({ where: { id } });
+
+    // Log the deletion
+    await prisma.auditLog.create({
+      data: {
+        organizationId: req.user!.organizationId,
+        userId: req.user!.id,
+        action: 'ai_system_deleted',
+        resourceType: 'ai_system',
+        resourceId: id,
+        details: { name: systemName },
+        ipAddress: req.ip || 'unknown',
+        userAgent: req.get('user-agent') || null,
+      },
+    });
 
     res.json({ message: 'AI system deleted successfully' });
   } catch (error) {
