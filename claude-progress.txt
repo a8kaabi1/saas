@@ -1362,3 +1362,30 @@ Percentage: 88.7%
 3. Add min/max length validation to text fields
 4. Implement missing edit pages
 5. Add pagination to list pages
+
+### Additional Findings (continued testing)
+
+#### Vendor Page Features
+- Add Vendor modal works correctly
+- Vendor detail page HAS tabs (Details, Evidence, Assessments)
+- Tab switching works - content changes appropriately
+- URL does NOT update when switching tabs (partial implementation)
+- No Edit/Delete buttons on vendor detail page
+- Date validation NOT enforced (accepted end date before start date)
+
+#### Risk Page Features
+- Risk detail page has Edit link but it returns 404
+- "Add Action Item" button doesn't do anything (not implemented)
+
+#### Current Blockers for Remaining Features
+The remaining 31 features (11.3%) all require new implementation:
+1. Edit pages (AI Systems, Policies, Risks, Vendors) - all return 404
+2. Pagination - not implemented on any list page
+3. Mobile hamburger menu - navigation hidden on mobile
+4. Audit questionnaire - Start button doesn't work
+5. Evidence upload in audit wizard - not implemented
+6. Analysis/scoring - requires questionnaire first
+7. Reports page - doesn't exist
+8. Filtered export - export ignores filters
+9. Toast auto-dismiss - requires manual dismiss
+10. Tab URL state - tabs exist on vendor but URL doesn't update
