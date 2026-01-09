@@ -3,6 +3,7 @@ import prisma from '../utils/prisma';
 import { authenticate, authorize } from '../middleware/auth';
 import puppeteer from 'puppeteer';
 import QRCode from 'qrcode';
+import { signCertificate, verifyCertificateSignature, getPublicKeyPem } from '../utils/crypto';
 
 // Roles that can issue/revoke certificates (audit_manager and org_admin only)
 const CERTIFICATE_MANAGER_ROLES = ['org_admin', 'audit_manager'] as const;
@@ -121,6 +122,21 @@ router.post('/', authorize(...CERTIFICATE_MANAGER_ROLES), async (req: Request, r
     // Generate certificate number
     const certificateNumber = `CERT-${Date.now()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 
+    // Prepare dates
+    const issueDateValue = issueDate ? new Date(issueDate) : new Date();
+    const expiryDateValue = expiryDate ? new Date(expiryDate) : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000); // Default 1 year
+
+    // Generate Ed25519 digital signature
+    const digitalSignature = signCertificate({
+      certificateNumber,
+      organizationId: req.user!.organizationId,
+      auditId,
+      certificationLevel,
+      overallScore: overallScore || 0,
+      issueDate: issueDateValue,
+      expiryDate: expiryDateValue,
+    });
+
     const certificate = await prisma.certificate.create({
       data: {
         organizationId: req.user!.organizationId,
@@ -130,9 +146,10 @@ router.post('/', authorize(...CERTIFICATE_MANAGER_ROLES), async (req: Request, r
         frameworks: frameworks || [],
         aiSystems: aiSystems || [],
         overallScore: overallScore || 0,
-        issueDate: issueDate ? new Date(issueDate) : new Date(),
-        expiryDate: expiryDate ? new Date(expiryDate) : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // Default 1 year
+        issueDate: issueDateValue,
+        expiryDate: expiryDateValue,
         isTrial: isTrialSubscription, // Automatically mark as trial if on trial subscription
+        digitalSignature, // Ed25519 digital signature
         status: 'valid',
       },
     });
@@ -366,6 +383,15 @@ router.get('/:id/download', async (req: Request, res: Response) => {
             <p style="font-size: 10px; color: #64748b; margin-top: 5px;">Scan to verify certificate</p>
           </div>
 
+          ${certificate.digitalSignature ? `
+          <div style="margin-top: 20px; padding: 10px; background: #f1f5f9; border-radius: 4px;">
+            <p style="font-size: 10px; color: #475569; margin: 0;">
+              <strong>Digital Signature (Ed25519):</strong><br/>
+              <span style="word-break: break-all; font-family: monospace; font-size: 8px;">${certificate.digitalSignature}</span>
+            </p>
+          </div>
+          ` : ''}
+
           ${certificate.isTrial ? '<div class="trial-notice">This is a TRIAL certificate and is not valid for compliance purposes.</div>' : ''}
         </div>
       </body>
@@ -401,6 +427,73 @@ router.get('/:id/download', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Download certificate error:', error);
     res.status(500).json({ message: 'Failed to generate certificate PDF' });
+  }
+});
+
+// GET /api/certificates/:id/verify - Verify certificate signature
+router.get('/:id/verify', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const certificate = await prisma.certificate.findFirst({
+      where: {
+        id,
+        organizationId: req.user!.organizationId,
+      },
+    });
+
+    if (!certificate) {
+      return res.status(404).json({ message: 'Certificate not found' });
+    }
+
+    if (!certificate.digitalSignature) {
+      return res.status(400).json({
+        valid: false,
+        message: 'Certificate does not have a digital signature',
+        hasSignature: false,
+      });
+    }
+
+    // Verify the signature
+    const isValid = verifyCertificateSignature(
+      {
+        certificateNumber: certificate.certificateNumber,
+        organizationId: certificate.organizationId,
+        auditId: certificate.auditId,
+        certificationLevel: certificate.certificationLevel,
+        overallScore: Number(certificate.overallScore),
+        issueDate: certificate.issueDate,
+        expiryDate: certificate.expiryDate,
+      },
+      certificate.digitalSignature
+    );
+
+    res.json({
+      valid: isValid,
+      hasSignature: true,
+      signatureAlgorithm: 'Ed25519',
+      certificateNumber: certificate.certificateNumber,
+      status: certificate.status,
+      message: isValid ? 'Certificate signature is valid' : 'Certificate signature is invalid - may have been tampered with',
+    });
+  } catch (error) {
+    console.error('Verify certificate error:', error);
+    res.status(500).json({ message: 'Failed to verify certificate' });
+  }
+});
+
+// GET /api/certificates/public-key - Get public key for external verification
+router.get('/public-key/pem', async (req: Request, res: Response) => {
+  try {
+    const publicKeyPem = getPublicKeyPem();
+    res.json({
+      publicKey: publicKeyPem,
+      algorithm: 'Ed25519',
+      format: 'PEM (SPKI)',
+    });
+  } catch (error) {
+    console.error('Get public key error:', error);
+    res.status(500).json({ message: 'Failed to get public key' });
   }
 });
 
