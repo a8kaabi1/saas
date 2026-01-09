@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
@@ -27,12 +27,25 @@ interface AiSystem {
   description: string;
 }
 
+interface SavedFormState {
+  currentStep: number;
+  name: string;
+  description: string;
+  selectedPackageId: string;
+  selectedFrameworkIds: string[];
+  selectedAiSystemIds: string[];
+  savedAt: number;
+}
+
 const STEPS = [
   { id: 1, name: 'Select Package', description: 'Choose your audit tier' },
   { id: 2, name: 'Audit Details', description: 'Name and frameworks' },
   { id: 3, name: 'AI Systems', description: 'Select systems to audit' },
   { id: 4, name: 'Review', description: 'Confirm and create' },
 ];
+
+const FORM_STORAGE_KEY = 'auditai_new_audit_form';
+const FORM_EXPIRY_HOURS = 24; // Form data expires after 24 hours
 
 export function AuditNew() {
   const { user, token, logout } = useAuth();
@@ -45,6 +58,7 @@ export function AuditNew() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [restoredFromSave, setRestoredFromSave] = useState(false);
 
   // Form state
   const [name, setName] = useState('');
@@ -52,6 +66,65 @@ export function AuditNew() {
   const [selectedPackageId, setSelectedPackageId] = useState('');
   const [selectedFrameworkIds, setSelectedFrameworkIds] = useState<string[]>([]);
   const [selectedAiSystemIds, setSelectedAiSystemIds] = useState<string[]>([]);
+
+  // Load saved form state on mount
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(FORM_STORAGE_KEY);
+      if (saved) {
+        const parsed: SavedFormState = JSON.parse(saved);
+        // Check if saved data is not expired (24 hours)
+        const expiryTime = FORM_EXPIRY_HOURS * 60 * 60 * 1000;
+        if (Date.now() - parsed.savedAt < expiryTime) {
+          setCurrentStep(parsed.currentStep);
+          setName(parsed.name);
+          setDescription(parsed.description);
+          setSelectedPackageId(parsed.selectedPackageId);
+          setSelectedFrameworkIds(parsed.selectedFrameworkIds);
+          setSelectedAiSystemIds(parsed.selectedAiSystemIds);
+          setRestoredFromSave(true);
+        } else {
+          // Clear expired data
+          sessionStorage.removeItem(FORM_STORAGE_KEY);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to restore form state:', err);
+      sessionStorage.removeItem(FORM_STORAGE_KEY);
+    }
+  }, []);
+
+  // Save form state whenever it changes
+  const saveFormState = useCallback(() => {
+    const formState: SavedFormState = {
+      currentStep,
+      name,
+      description,
+      selectedPackageId,
+      selectedFrameworkIds,
+      selectedAiSystemIds,
+      savedAt: Date.now(),
+    };
+    try {
+      sessionStorage.setItem(FORM_STORAGE_KEY, JSON.stringify(formState));
+    } catch (err) {
+      console.error('Failed to save form state:', err);
+    }
+  }, [currentStep, name, description, selectedPackageId, selectedFrameworkIds, selectedAiSystemIds]);
+
+  // Auto-save form state when values change
+  useEffect(() => {
+    // Don't save if still loading or if nothing has been entered yet
+    if (loading) return;
+    if (!name && !selectedPackageId && selectedFrameworkIds.length === 0 && selectedAiSystemIds.length === 0) return;
+
+    saveFormState();
+  }, [saveFormState, loading, name, selectedPackageId, selectedFrameworkIds, selectedAiSystemIds]);
+
+  // Clear saved form state
+  const clearSavedFormState = useCallback(() => {
+    sessionStorage.removeItem(FORM_STORAGE_KEY);
+  }, []);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -110,12 +183,29 @@ export function AuditNew() {
       }
 
       const data = await response.json();
+      // Clear saved form state on successful submission
+      clearSavedFormState();
       navigate(`/audits/${data.audit.id}`);
     } catch (err: any) {
       setError(err.message || 'Failed to create audit');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const dismissRestoredBanner = () => {
+    setRestoredFromSave(false);
+  };
+
+  const startFresh = () => {
+    clearSavedFormState();
+    setCurrentStep(1);
+    setName('');
+    setDescription('');
+    setSelectedPackageId('');
+    setSelectedFrameworkIds([]);
+    setSelectedAiSystemIds([]);
+    setRestoredFromSave(false);
   };
 
   const toggleFramework = (id: string) => {
@@ -200,6 +290,40 @@ export function AuditNew() {
 
       {/* Main Content */}
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Restored form banner */}
+        {restoredFromSave && (
+          <div className="mb-6 bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-start justify-between">
+            <div className="flex items-start gap-3">
+              <svg className="w-5 h-5 text-blue-500 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <div>
+                <p className="text-sm font-medium text-blue-800">Form progress restored</p>
+                <p className="text-sm text-blue-600 mt-1">
+                  Your previous progress has been restored. You can continue where you left off or start fresh.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 ml-4">
+              <button
+                onClick={startFresh}
+                className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+              >
+                Start Fresh
+              </button>
+              <button
+                onClick={dismissRestoredBanner}
+                className="text-blue-400 hover:text-blue-600"
+                aria-label="Dismiss"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="mb-8">
           <Link to="/audits" className="text-sm text-primary hover:underline flex items-center gap-1">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
