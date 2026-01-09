@@ -15,11 +15,22 @@ interface Package {
   includesDedicatedAnalyst: boolean;
 }
 
+interface ScheduledPackage {
+  id: string;
+  name: string;
+  slug: string;
+  priceMonthly: number;
+  effectiveDate: string;
+}
+
 interface Subscription {
   id: string;
   status: string;
   daysRemaining: number | null;
+  currentPeriodEnd: string;
+  cancelAtPeriodEnd: boolean;
   package: Package;
+  scheduledPackage: ScheduledPackage | null;
 }
 
 interface Invoice {
@@ -46,6 +57,11 @@ export function Billing() {
   const [loading, setLoading] = useState(true);
   const [loadingInvoices, setLoadingInvoices] = useState(true);
   const [checkingOut, setCheckingOut] = useState<string | null>(null);
+  const [downgrading, setDowngrading] = useState<string | null>(null);
+  const [cancellingDowngrade, setCancellingDowngrade] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancellingSubscription, setCancellingSubscription] = useState(false);
+  const [reactivating, setReactivating] = useState(false);
   const [downloadingInvoice, setDownloadingInvoice] = useState<string | null>(null);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -151,6 +167,150 @@ export function Billing() {
     }
   };
 
+  const handleDowngrade = async (packageId: string) => {
+    setDowngrading(packageId);
+    setMessage(null);
+
+    try {
+      const response = await fetch('http://localhost:3001/api/subscriptions/downgrade', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ packageId }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setMessage({
+          type: 'success',
+          text: data.downgrade.message,
+        });
+        // Refresh subscription data
+        const subRes = await fetch('http://localhost:3001/api/subscriptions/current', {
+          headers: { 'Authorization': `Bearer ${token}` },
+        });
+        if (subRes.ok) {
+          const subData = await subRes.json();
+          setSubscription(subData.subscription);
+        }
+      } else {
+        const error = await response.json();
+        setMessage({ type: 'error', text: error.message || 'Failed to schedule downgrade' });
+      }
+    } catch (error) {
+      console.error('Downgrade error:', error);
+      setMessage({ type: 'error', text: 'Failed to schedule downgrade' });
+    } finally {
+      setDowngrading(null);
+    }
+  };
+
+  const handleCancelDowngrade = async () => {
+    setCancellingDowngrade(true);
+    setMessage(null);
+
+    try {
+      const response = await fetch('http://localhost:3001/api/subscriptions/downgrade', {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (response.ok) {
+        setMessage({ type: 'success', text: 'Scheduled downgrade has been cancelled' });
+        // Refresh subscription data
+        const subRes = await fetch('http://localhost:3001/api/subscriptions/current', {
+          headers: { 'Authorization': `Bearer ${token}` },
+        });
+        if (subRes.ok) {
+          const subData = await subRes.json();
+          setSubscription(subData.subscription);
+        }
+      } else {
+        const error = await response.json();
+        setMessage({ type: 'error', text: error.message || 'Failed to cancel downgrade' });
+      }
+    } catch (error) {
+      console.error('Cancel downgrade error:', error);
+      setMessage({ type: 'error', text: 'Failed to cancel downgrade' });
+    } finally {
+      setCancellingDowngrade(false);
+    }
+  };
+
+  const handleCancelSubscription = async () => {
+    setCancellingSubscription(true);
+    setMessage(null);
+
+    try {
+      const response = await fetch('http://localhost:3001/api/subscriptions/cancel', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setMessage({ type: 'success', text: data.cancellation.message });
+        setShowCancelModal(false);
+        // Refresh subscription data
+        const subRes = await fetch('http://localhost:3001/api/subscriptions/current', {
+          headers: { 'Authorization': `Bearer ${token}` },
+        });
+        if (subRes.ok) {
+          const subData = await subRes.json();
+          setSubscription(subData.subscription);
+        }
+      } else {
+        const error = await response.json();
+        setMessage({ type: 'error', text: error.message || 'Failed to cancel subscription' });
+      }
+    } catch (error) {
+      console.error('Cancel subscription error:', error);
+      setMessage({ type: 'error', text: 'Failed to cancel subscription' });
+    } finally {
+      setCancellingSubscription(false);
+    }
+  };
+
+  const handleReactivate = async () => {
+    setReactivating(true);
+    setMessage(null);
+
+    try {
+      const response = await fetch('http://localhost:3001/api/subscriptions/reactivate', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (response.ok) {
+        setMessage({ type: 'success', text: 'Your subscription has been reactivated' });
+        // Refresh subscription data
+        const subRes = await fetch('http://localhost:3001/api/subscriptions/current', {
+          headers: { 'Authorization': `Bearer ${token}` },
+        });
+        if (subRes.ok) {
+          const subData = await subRes.json();
+          setSubscription(subData.subscription);
+        }
+      } else {
+        const error = await response.json();
+        setMessage({ type: 'error', text: error.message || 'Failed to reactivate subscription' });
+      }
+    } catch (error) {
+      console.error('Reactivate error:', error);
+      setMessage({ type: 'error', text: 'Failed to reactivate subscription' });
+    } finally {
+      setReactivating(false);
+    }
+  };
+
   const handleDownloadInvoice = async (invoiceId: string) => {
     setDownloadingInvoice(invoiceId);
     try {
@@ -185,6 +345,15 @@ export function Billing() {
 
   const isCurrentPackage = (pkg: Package) => {
     return subscription?.package?.id === pkg.id;
+  };
+
+  const isDowngrade = (pkg: Package) => {
+    if (!subscription?.package) return false;
+    return pkg.priceMonthly < subscription.package.priceMonthly;
+  };
+
+  const isScheduledPackage = (pkg: Package) => {
+    return subscription?.scheduledPackage?.id === pkg.id;
   };
 
   const formatDate = (dateString: string) => {
@@ -299,24 +468,94 @@ export function Billing() {
                   <div className="h-4 bg-gray-200 rounded w-1/3"></div>
                 </div>
               ) : subscription ? (
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-xl font-bold text-primary">{subscription.package.name}</p>
-                    <p className="text-sm text-gray-600">
-                      {subscription.status === 'trial'
-                        ? `${subscription.daysRemaining} days remaining in trial`
-                        : subscription.status === 'active'
-                          ? 'Active subscription'
-                          : subscription.status}
-                    </p>
+                <>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-xl font-bold text-primary">{subscription.package.name}</p>
+                      <p className="text-sm text-gray-600">
+                        {subscription.status === 'trial'
+                          ? `${subscription.daysRemaining} days remaining in trial`
+                          : subscription.status === 'active'
+                            ? 'Active subscription'
+                            : subscription.status}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-2xl font-bold text-gray-900">
+                        ${subscription.package.priceMonthly}
+                        <span className="text-sm font-normal text-gray-600">/month</span>
+                      </p>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-2xl font-bold text-gray-900">
-                      ${subscription.package.priceMonthly}
-                      <span className="text-sm font-normal text-gray-600">/month</span>
-                    </p>
-                  </div>
-                </div>
+
+                  {/* Scheduled Downgrade Notice */}
+                  {subscription.scheduledPackage && (
+                    <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-start">
+                          <svg className="w-5 h-5 text-amber-600 mt-0.5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </svg>
+                          <div>
+                            <p className="text-sm font-medium text-amber-800">
+                              Scheduled plan change
+                            </p>
+                            <p className="text-sm text-amber-700 mt-1">
+                              Your plan will change to <span className="font-semibold">{subscription.scheduledPackage.name}</span> (${subscription.scheduledPackage.priceMonthly}/month) on {formatDate(subscription.scheduledPackage.effectiveDate)}.
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={handleCancelDowngrade}
+                          disabled={cancellingDowngrade}
+                          className="ml-4 text-sm text-amber-700 hover:text-amber-900 font-medium disabled:opacity-50"
+                        >
+                          {cancellingDowngrade ? 'Cancelling...' : 'Cancel'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Cancellation Notice */}
+                  {subscription.cancelAtPeriodEnd && (
+                    <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-start">
+                          <svg className="w-5 h-5 text-red-600 mt-0.5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                          </svg>
+                          <div>
+                            <p className="text-sm font-medium text-red-800">
+                              Subscription cancellation scheduled
+                            </p>
+                            <p className="text-sm text-red-700 mt-1">
+                              Your subscription will be cancelled on {formatDate(subscription.currentPeriodEnd)}. Your data will be retained for 30 days after cancellation.
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={handleReactivate}
+                          disabled={reactivating}
+                          className="ml-4 text-sm text-red-700 hover:text-red-900 font-medium disabled:opacity-50"
+                        >
+                          {reactivating ? 'Reactivating...' : 'Reactivate'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Cancel Subscription Button */}
+                  {!subscription.cancelAtPeriodEnd && subscription.status !== 'trial' && (
+                    <div className="mt-4 pt-4 border-t border-gray-100">
+                      <button
+                        onClick={() => setShowCancelModal(true)}
+                        className="text-sm text-red-600 hover:text-red-700 font-medium"
+                      >
+                        Cancel Subscription
+                      </button>
+                    </div>
+                  )}
+                </>
               ) : (
                 <p className="text-gray-600">No subscription found</p>
               )}
@@ -421,6 +660,13 @@ export function Billing() {
                         >
                           Current Plan
                         </button>
+                      ) : isScheduledPackage(pkg) ? (
+                        <button
+                          disabled
+                          className="w-full py-2 px-4 text-sm font-medium text-amber-700 bg-amber-100 rounded-lg cursor-not-allowed"
+                        >
+                          Scheduled
+                        </button>
                       ) : pkg.slug === 'enterprise' ? (
                         <a
                           href="mailto:sales@auditai.com?subject=Enterprise%20Plan%20Inquiry"
@@ -428,6 +674,24 @@ export function Billing() {
                         >
                           Contact Sales
                         </a>
+                      ) : isDowngrade(pkg) ? (
+                        <button
+                          onClick={() => handleDowngrade(pkg.id)}
+                          disabled={downgrading === pkg.id || !!subscription?.scheduledPackage}
+                          className="w-full py-2 px-4 text-sm font-medium text-amber-700 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {downgrading === pkg.id ? (
+                            <span className="flex items-center justify-center">
+                              <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-amber-700" fill="none" viewBox="0 0 24 24">
+                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                              </svg>
+                              Processing...
+                            </span>
+                          ) : (
+                            'Downgrade'
+                          )}
+                        </button>
                       ) : (
                         <button
                           onClick={() => handleUpgrade(pkg.id)}
@@ -545,6 +809,75 @@ export function Billing() {
           </div>
         </div>
       </main>
+
+      {/* Cancellation Confirmation Modal */}
+      {showCancelModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 p-6">
+            <div className="flex items-center mb-4">
+              <div className="p-2 bg-red-100 rounded-full mr-3">
+                <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+              </div>
+              <h3 className="text-lg font-semibold text-gray-900">Cancel Subscription?</h3>
+            </div>
+
+            <div className="mb-6">
+              <p className="text-gray-600 mb-4">
+                Are you sure you want to cancel your subscription? Here's what will happen:
+              </p>
+
+              <ul className="space-y-2 text-sm text-gray-600">
+                <li className="flex items-start">
+                  <svg className="w-5 h-5 text-gray-400 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                  Your subscription will remain active until {subscription?.currentPeriodEnd ? formatDate(subscription.currentPeriodEnd) : 'the end of your billing period'}
+                </li>
+                <li className="flex items-start">
+                  <svg className="w-5 h-5 text-gray-400 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                  Your data will be retained for 30 days after cancellation
+                </li>
+                <li className="flex items-start">
+                  <svg className="w-5 h-5 text-gray-400 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                  You can reactivate your subscription anytime before the period ends
+                </li>
+              </ul>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowCancelModal(false)}
+                className="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+              >
+                Keep Subscription
+              </button>
+              <button
+                onClick={handleCancelSubscription}
+                disabled={cancellingSubscription}
+                className="flex-1 px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+              >
+                {cancellingSubscription ? (
+                  <span className="flex items-center justify-center">
+                    <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Cancelling...
+                  </span>
+                ) : (
+                  'Yes, Cancel'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

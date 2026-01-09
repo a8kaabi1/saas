@@ -99,6 +99,7 @@ router.get('/risk-overview', async (req: Request, res: Response) => {
         impact: true,
         likelihood: true,
         status: true,
+        category: true,
         dueDate: true,
         createdAt: true,
       },
@@ -119,6 +120,13 @@ router.get('/risk-overview', async (req: Request, res: Response) => {
     const now = new Date();
     const overdueRisks = risks.filter(r => r.dueDate && new Date(r.dueDate) < now);
 
+    // Group risks by category
+    const byCategory: Record<string, number> = {};
+    risks.forEach(r => {
+      const cat = r.category || 'uncategorized';
+      byCategory[cat] = (byCategory[cat] || 0) + 1;
+    });
+
     res.json({
       riskOverview: {
         total: risks.length,
@@ -128,6 +136,7 @@ router.get('/risk-overview', async (req: Request, res: Response) => {
           medium: mediumRisks.length,
           low: lowRisks.length,
         },
+        byCategory,
         overdue: overdueRisks.length,
         // Return top critical/high risks for highlighting
         criticalRisksList: criticalRisks.slice(0, 5).map(r => ({

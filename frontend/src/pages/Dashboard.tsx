@@ -31,6 +31,7 @@ interface RiskOverview {
     medium: number;
     low: number;
   };
+  byCategory: Record<string, number>;
   overdue: number;
   criticalRisksList: Array<{
     id: string;
@@ -74,6 +75,13 @@ interface ActionItemsData {
   items: ActionItem[];
 }
 
+interface RecentAudit {
+  id: string;
+  name: string;
+  status: string;
+  updatedAt: string;
+}
+
 export function Dashboard() {
   const { user, logout, token } = useAuth();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -82,10 +90,12 @@ export function Dashboard() {
   const [riskOverview, setRiskOverview] = useState<RiskOverview | null>(null);
   const [complianceMatrix, setComplianceMatrix] = useState<ComplianceMatrix | null>(null);
   const [actionItems, setActionItems] = useState<ActionItemsData | null>(null);
+  const [recentAudits, setRecentAudits] = useState<RecentAudit[]>([]);
   const [loadingStats, setLoadingStats] = useState(true);
   const [loadingRiskOverview, setLoadingRiskOverview] = useState(true);
   const [loadingMatrix, setLoadingMatrix] = useState(true);
   const [loadingActionItems, setLoadingActionItems] = useState(true);
+  const [loadingRecentAudits, setLoadingRecentAudits] = useState(true);
   const [, setLoadingSubscription] = useState(true);
 
   useEffect(() => {
@@ -209,6 +219,31 @@ export function Dashboard() {
 
     if (token) {
       fetchActionItems();
+    }
+  }, [token]);
+
+  // Fetch recent audits
+  useEffect(() => {
+    const fetchRecentAudits = async () => {
+      try {
+        const response = await fetch('http://localhost:3001/api/dashboard/recent-activity', {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+        if (response.ok) {
+          const data = await response.json();
+          setRecentAudits(data.recentAudits || []);
+        }
+      } catch (error) {
+        console.error('Failed to fetch recent audits:', error);
+      } finally {
+        setLoadingRecentAudits(false);
+      }
+    };
+
+    if (token) {
+      fetchRecentAudits();
     }
   }, [token]);
 
@@ -585,6 +620,51 @@ export function Dashboard() {
                 </div>
               </div>
 
+              {/* Risk Distribution by Category */}
+              {riskOverview?.byCategory && Object.keys(riskOverview.byCategory).length > 0 && (
+                <div className="mb-6">
+                  <h4 className="text-sm font-medium text-gray-700 mb-3">Distribution by Category</h4>
+                  <div className="space-y-2">
+                    {Object.entries(riskOverview.byCategory)
+                      .sort(([, a], [, b]) => b - a) // Sort by count descending
+                      .map(([category, count]) => {
+                        const total = riskOverview.total || 1;
+                        const percentage = Math.round((count / total) * 100);
+                        const categoryColors: Record<string, string> = {
+                          operational: 'bg-blue-500',
+                          security: 'bg-red-500',
+                          compliance: 'bg-purple-500',
+                          financial: 'bg-green-500',
+                          reputational: 'bg-yellow-500',
+                          technical: 'bg-indigo-500',
+                          legal: 'bg-pink-500',
+                          uncategorized: 'bg-gray-400',
+                        };
+                        const barColor = categoryColors[category] || 'bg-gray-500';
+                        const displayCategory = category === 'uncategorized'
+                          ? 'Uncategorized'
+                          : category.charAt(0).toUpperCase() + category.slice(1);
+                        return (
+                          <div key={category} className="flex items-center gap-3">
+                            <div className="w-28 text-sm text-gray-600 capitalize truncate" title={displayCategory}>
+                              {displayCategory}
+                            </div>
+                            <div className="flex-1 h-5 bg-gray-100 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full ${barColor} transition-all duration-300`}
+                                style={{ width: `${percentage}%` }}
+                              />
+                            </div>
+                            <div className="w-16 text-right text-sm text-gray-700 font-medium">
+                              {count} ({percentage}%)
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
               {/* Critical Risks Highlight */}
               {(riskOverview?.criticalRisksList?.length ?? 0) > 0 && (
                 <div className="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -745,6 +825,85 @@ export function Dashboard() {
                 {complianceMatrix?.aiSystems.length === 0 && 'Add AI Systems to start tracking compliance'}
                 {complianceMatrix?.aiSystems.length !== 0 && complianceMatrix?.frameworks.length === 0 && 'No frameworks configured'}
               </p>
+            </div>
+          )}
+        </div>
+
+        {/* Audit Timeline Widget */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold text-gray-900">Audit Timeline</h3>
+            <Link to="/audits" className="text-sm text-primary hover:text-primary/80 font-medium">
+              View All Audits →
+            </Link>
+          </div>
+
+          {loadingRecentAudits ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-16 bg-gray-100 rounded animate-pulse"></div>
+              ))}
+            </div>
+          ) : recentAudits.length > 0 ? (
+            <div className="relative">
+              {/* Timeline line */}
+              <div className="absolute left-4 top-0 bottom-0 w-0.5 bg-gray-200"></div>
+
+              <div className="space-y-4">
+                {recentAudits.map((audit) => {
+                  const statusColors: Record<string, { bg: string; text: string; dot: string }> = {
+                    draft: { bg: 'bg-gray-100', text: 'text-gray-700', dot: 'bg-gray-400' },
+                    questionnaire_in_progress: { bg: 'bg-blue-100', text: 'text-blue-700', dot: 'bg-blue-500' },
+                    evidence_pending: { bg: 'bg-yellow-100', text: 'text-yellow-700', dot: 'bg-yellow-500' },
+                    analysis_in_progress: { bg: 'bg-purple-100', text: 'text-purple-700', dot: 'bg-purple-500' },
+                    review_pending: { bg: 'bg-orange-100', text: 'text-orange-700', dot: 'bg-orange-500' },
+                    completed: { bg: 'bg-green-100', text: 'text-green-700', dot: 'bg-green-500' },
+                    archived: { bg: 'bg-slate-100', text: 'text-slate-700', dot: 'bg-slate-500' },
+                  };
+                  const colors = statusColors[audit.status] || statusColors.draft;
+                  const statusLabel = audit.status.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                  const date = new Date(audit.updatedAt);
+                  const formattedDate = date.toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  });
+
+                  return (
+                    <Link
+                      key={audit.id}
+                      to={`/audits/${audit.id}`}
+                      className="relative flex items-start pl-10 group"
+                    >
+                      {/* Timeline dot */}
+                      <div className={`absolute left-2.5 w-3 h-3 rounded-full ${colors.dot} ring-4 ring-white`}></div>
+
+                      <div className="flex-1 min-w-0 p-3 rounded-lg border border-gray-200 hover:border-primary hover:bg-gray-50 transition-colors">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-sm font-medium text-gray-900 truncate group-hover:text-primary">
+                            {audit.name}
+                          </h4>
+                          <span className={`ml-2 px-2 py-0.5 text-xs font-medium rounded-full ${colors.bg} ${colors.text}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-gray-500">
+                          Updated: {formattedDate}
+                        </p>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="text-center py-8 text-gray-500">
+              <svg className="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+              </svg>
+              <p className="text-sm">No audits yet</p>
+              <p className="text-xs text-gray-400 mt-1">Create your first audit to get started</p>
             </div>
           )}
         </div>

@@ -147,8 +147,9 @@ model Package {
   isActive               Boolean @default(true) @map("is_active")
   sortOrder              Int     @default(0) @map("sort_order")
 
-  subscriptions Subscription[]
-  audits        Audit[]
+  subscriptions          Subscription[] @relation("currentPackage")
+  scheduledSubscriptions Subscription[] @relation("scheduledPackage")
+  audits                 Audit[]
 
   @@map("packages")
 }
@@ -165,6 +166,7 @@ model Subscription {
   id                   String             @id @default(uuid())
   organizationId       String             @unique @map("organization_id")
   packageId            String             @map("package_id")
+  scheduledPackageId   String?            @map("scheduled_package_id")
   stripeCustomerId     String?            @map("stripe_customer_id")
   stripeSubscriptionId String?            @map("stripe_subscription_id")
   status               SubscriptionStatus @default(trial)
@@ -175,9 +177,10 @@ model Subscription {
   createdAt            DateTime           @default(now()) @map("created_at")
   updatedAt            DateTime           @updatedAt @map("updated_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  package      Package      @relation(fields: [packageId], references: [id])
-  invoices     Invoice[]
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  package          Package      @relation("currentPackage", fields: [packageId], references: [id])
+  scheduledPackage Package?     @relation("scheduledPackage", fields: [scheduledPackageId], references: [id])
+  invoices         Invoice[]
 
   @@map("subscriptions")
 }

@@ -18,6 +18,7 @@ router.get('/current', authenticate, async (req: any, res) => {
       where: { organizationId: req.user.organizationId },
       include: {
         package: true,
+        scheduledPackage: true,
       },
     });
 
@@ -68,6 +69,13 @@ router.get('/current', authenticate, async (req: any, res) => {
           includesRemediation: subscription.package.includesRemediation,
           includesDedicatedAnalyst: subscription.package.includesDedicatedAnalyst,
         },
+        scheduledPackage: subscription.scheduledPackage ? {
+          id: subscription.scheduledPackage.id,
+          name: subscription.scheduledPackage.name,
+          slug: subscription.scheduledPackage.slug,
+          priceMonthly: subscription.scheduledPackage.priceMonthly,
+          effectiveDate: subscription.currentPeriodEnd,
+        } : null,
       },
     });
   } catch (error) {
@@ -112,12 +120,51 @@ router.post('/checkout', authenticate, async (req: any, res) => {
       ? targetPackage.priceYearly
       : targetPackage.priceMonthly;
 
-    // In development without real Stripe keys, return mock checkout URL
+    // In development without real Stripe keys, update subscription directly and redirect
     const stripeKey = process.env.STRIPE_SECRET_KEY;
     const isInvalidKey = !stripeKey || stripeKey === 'sk_test_demo' || stripeKey.includes('your_stripe');
     if (isInvalidKey) {
+      // Update the subscription directly for mock mode
+      const now = new Date();
+      const periodEnd = new Date(now);
+      periodEnd.setMonth(periodEnd.getMonth() + (billingCycle === 'yearly' ? 12 : 1));
+
+      await prisma.subscription.upsert({
+        where: { organizationId: req.user.organizationId },
+        create: {
+          organizationId: req.user.organizationId,
+          packageId: targetPackage.id,
+          status: 'active',
+          currentPeriodStart: now,
+          currentPeriodEnd: periodEnd,
+        },
+        update: {
+          packageId: targetPackage.id,
+          status: 'active',
+          currentPeriodStart: now,
+          currentPeriodEnd: periodEnd,
+          trialEndsAt: null, // Clear trial when upgrading
+        },
+      });
+
+      // Create a mock invoice
+      await prisma.invoice.create({
+        data: {
+          subscriptionId: (await prisma.subscription.findUnique({ where: { organizationId: req.user.organizationId } }))!.id,
+          stripeInvoiceId: `mock_inv_${Date.now()}`,
+          invoiceNumber: `INV-${Date.now()}`,
+          status: 'paid',
+          amount: Math.round(price * 100), // Store in cents
+          currency: 'usd',
+          description: `${targetPackage.name} Plan - ${billingCycle === 'yearly' ? 'Yearly' : 'Monthly'} Subscription`,
+          periodStart: now,
+          periodEnd: periodEnd,
+          paidAt: now,
+        },
+      });
+
       return res.json({
-        checkoutUrl: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/billing/checkout-success?session_id=mock_session_${Date.now()}`,
+        checkoutUrl: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/settings/billing?checkout=success&session_id=mock_session_${Date.now()}`,
         sessionId: `mock_session_${Date.now()}`,
         mode: 'mock',
         package: {
@@ -187,6 +234,180 @@ router.get('/packages', authenticate, async (req: any, res) => {
   } catch (error) {
     console.error('Get packages error:', error);
     res.status(500).json({ error: 'Failed to get packages' });
+  }
+});
+
+// Schedule a downgrade to a lower tier (takes effect at period end)
+router.post('/downgrade', authenticate, async (req: any, res) => {
+  try {
+    const { packageId } = req.body;
+
+    if (!packageId) {
+      return res.status(400).json({ message: 'Package ID is required' });
+    }
+
+    // Get current subscription
+    const subscription = await prisma.subscription.findUnique({
+      where: { organizationId: req.user.organizationId },
+      include: { package: true },
+    });
+
+    if (!subscription) {
+      return res.status(404).json({ message: 'No subscription found' });
+    }
+
+    // Get the target package
+    const targetPackage = await prisma.package.findUnique({
+      where: { id: packageId },
+    });
+
+    if (!targetPackage) {
+      return res.status(404).json({ message: 'Package not found' });
+    }
+
+    // Verify this is actually a downgrade (lower price)
+    const currentPrice = Number(subscription.package.priceMonthly);
+    const targetPrice = Number(targetPackage.priceMonthly);
+
+    if (targetPrice >= currentPrice) {
+      return res.status(400).json({
+        message: 'This is not a downgrade. Use the upgrade endpoint instead.',
+      });
+    }
+
+    // Calculate proration (remaining days value)
+    const now = new Date();
+    const periodEnd = new Date(subscription.currentPeriodEnd);
+    const periodStart = new Date(subscription.currentPeriodStart);
+    const totalDays = Math.ceil((periodEnd.getTime() - periodStart.getTime()) / (1000 * 60 * 60 * 24));
+    const remainingDays = Math.max(0, Math.ceil((periodEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
+    const prorationCredit = Math.round(((currentPrice - targetPrice) / totalDays) * remainingDays * 100) / 100;
+
+    // Schedule the downgrade for period end
+    await prisma.subscription.update({
+      where: { id: subscription.id },
+      data: {
+        scheduledPackageId: targetPackage.id,
+      },
+    });
+
+    res.json({
+      success: true,
+      downgrade: {
+        currentPackage: subscription.package.name,
+        newPackage: targetPackage.name,
+        effectiveDate: subscription.currentPeriodEnd,
+        remainingDays,
+        prorationCredit,
+        message: `Your plan will change to ${targetPackage.name} on ${periodEnd.toLocaleDateString()}`,
+      },
+    });
+  } catch (error) {
+    console.error('Schedule downgrade error:', error);
+    res.status(500).json({ error: 'Failed to schedule downgrade' });
+  }
+});
+
+// Cancel scheduled downgrade
+router.delete('/downgrade', authenticate, async (req: any, res) => {
+  try {
+    const subscription = await prisma.subscription.findUnique({
+      where: { organizationId: req.user.organizationId },
+    });
+
+    if (!subscription) {
+      return res.status(404).json({ message: 'No subscription found' });
+    }
+
+    if (!subscription.scheduledPackageId) {
+      return res.status(400).json({ message: 'No scheduled downgrade to cancel' });
+    }
+
+    await prisma.subscription.update({
+      where: { id: subscription.id },
+      data: {
+        scheduledPackageId: null,
+      },
+    });
+
+    res.json({
+      success: true,
+      message: 'Scheduled downgrade has been cancelled',
+    });
+  } catch (error) {
+    console.error('Cancel downgrade error:', error);
+    res.status(500).json({ error: 'Failed to cancel downgrade' });
+  }
+});
+
+// Cancel subscription (set to cancel at period end)
+router.post('/cancel', authenticate, async (req: any, res) => {
+  try {
+    const subscription = await prisma.subscription.findUnique({
+      where: { organizationId: req.user.organizationId },
+      include: { package: true },
+    });
+
+    if (!subscription) {
+      return res.status(404).json({ message: 'No subscription found' });
+    }
+
+    if (subscription.cancelAtPeriodEnd) {
+      return res.status(400).json({ message: 'Subscription is already scheduled for cancellation' });
+    }
+
+    // Set cancelAtPeriodEnd flag
+    await prisma.subscription.update({
+      where: { id: subscription.id },
+      data: {
+        cancelAtPeriodEnd: true,
+      },
+    });
+
+    res.json({
+      success: true,
+      cancellation: {
+        effectiveDate: subscription.currentPeriodEnd,
+        dataRetentionDays: 30,
+        message: `Your subscription will be cancelled on ${new Date(subscription.currentPeriodEnd).toLocaleDateString()}. Your data will be retained for 30 days after cancellation.`,
+      },
+    });
+  } catch (error) {
+    console.error('Cancel subscription error:', error);
+    res.status(500).json({ error: 'Failed to cancel subscription' });
+  }
+});
+
+// Reactivate cancelled subscription
+router.post('/reactivate', authenticate, async (req: any, res) => {
+  try {
+    const subscription = await prisma.subscription.findUnique({
+      where: { organizationId: req.user.organizationId },
+    });
+
+    if (!subscription) {
+      return res.status(404).json({ message: 'No subscription found' });
+    }
+
+    if (!subscription.cancelAtPeriodEnd) {
+      return res.status(400).json({ message: 'Subscription is not scheduled for cancellation' });
+    }
+
+    // Clear cancelAtPeriodEnd flag
+    await prisma.subscription.update({
+      where: { id: subscription.id },
+      data: {
+        cancelAtPeriodEnd: false,
+      },
+    });
+
+    res.json({
+      success: true,
+      message: 'Your subscription has been reactivated',
+    });
+  } catch (error) {
+    console.error('Reactivate subscription error:', error);
+    res.status(500).json({ error: 'Failed to reactivate subscription' });
   }
 });
 
@@ -374,5 +595,257 @@ router.get('/invoices/:id/download', authenticate, async (req: any, res) => {
     res.status(500).json({ error: 'Failed to download invoice' });
   }
 });
+
+// Stripe webhook endpoint - handle subscription events
+// Note: This should be registered WITHOUT body-parser JSON middleware for raw body access
+// In index.ts: app.use('/api/subscriptions/webhook', express.raw({ type: 'application/json' }));
+router.post('/webhook', async (req: any, res) => {
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+
+  // In development mode without webhook secret, accept all events
+  if (!webhookSecret || webhookSecret === 'whsec_test') {
+    console.log('Stripe webhook: Running in development mode without signature verification');
+
+    try {
+      let event;
+      // Handle both raw body and parsed JSON
+      if (typeof req.body === 'string') {
+        event = JSON.parse(req.body);
+      } else if (Buffer.isBuffer(req.body)) {
+        event = JSON.parse(req.body.toString());
+      } else {
+        event = req.body;
+      }
+
+      await handleStripeEvent(event);
+      return res.json({ received: true });
+    } catch (error) {
+      console.error('Webhook error:', error);
+      return res.status(400).json({ error: 'Webhook processing failed' });
+    }
+  }
+
+  // Production: verify webhook signature
+  const signature = req.headers['stripe-signature'];
+
+  if (!signature) {
+    return res.status(400).json({ error: 'Missing stripe-signature header' });
+  }
+
+  try {
+    const event = stripe.webhooks.constructEvent(
+      req.body,
+      signature,
+      webhookSecret
+    );
+
+    await handleStripeEvent(event);
+    res.json({ received: true });
+  } catch (error: any) {
+    console.error('Webhook signature verification failed:', error.message);
+    res.status(400).json({ error: 'Webhook signature verification failed' });
+  }
+});
+
+// Handle Stripe events
+async function handleStripeEvent(event: any) {
+  console.log(`Stripe webhook: Received event ${event.type}`);
+
+  switch (event.type) {
+    case 'customer.subscription.updated': {
+      const subscription = event.data.object;
+      await handleSubscriptionUpdated(subscription);
+      break;
+    }
+    case 'customer.subscription.deleted': {
+      const subscription = event.data.object;
+      await handleSubscriptionDeleted(subscription);
+      break;
+    }
+    case 'invoice.paid': {
+      const invoice = event.data.object;
+      await handleInvoicePaid(invoice);
+      break;
+    }
+    case 'invoice.payment_failed': {
+      const invoice = event.data.object;
+      await handleInvoicePaymentFailed(invoice);
+      break;
+    }
+    case 'checkout.session.completed': {
+      const session = event.data.object;
+      await handleCheckoutCompleted(session);
+      break;
+    }
+    default:
+      console.log(`Stripe webhook: Unhandled event type ${event.type}`);
+  }
+}
+
+async function handleSubscriptionUpdated(stripeSubscription: any) {
+  const { id, status, cancel_at_period_end, current_period_start, current_period_end, metadata } = stripeSubscription;
+
+  // Find subscription by stripe subscription ID
+  const subscription = await prisma.subscription.findFirst({
+    where: { stripeSubscriptionId: id },
+  });
+
+  if (!subscription) {
+    console.log(`Stripe webhook: No subscription found for Stripe ID ${id}`);
+    return;
+  }
+
+  // Map Stripe status to our status
+  const statusMap: Record<string, string> = {
+    active: 'active',
+    past_due: 'past_due',
+    canceled: 'canceled',
+    unpaid: 'past_due',
+    trialing: 'trial',
+  };
+
+  const mappedStatus = statusMap[status] || 'active';
+
+  await prisma.subscription.update({
+    where: { id: subscription.id },
+    data: {
+      status: mappedStatus as any,
+      cancelAtPeriodEnd: cancel_at_period_end || false,
+      currentPeriodStart: new Date(current_period_start * 1000),
+      currentPeriodEnd: new Date(current_period_end * 1000),
+    },
+  });
+
+  console.log(`Stripe webhook: Updated subscription ${subscription.id} to status ${mappedStatus}`);
+}
+
+async function handleSubscriptionDeleted(stripeSubscription: any) {
+  const { id } = stripeSubscription;
+
+  const subscription = await prisma.subscription.findFirst({
+    where: { stripeSubscriptionId: id },
+  });
+
+  if (!subscription) {
+    console.log(`Stripe webhook: No subscription found for Stripe ID ${id}`);
+    return;
+  }
+
+  await prisma.subscription.update({
+    where: { id: subscription.id },
+    data: {
+      status: 'canceled',
+      cancelAtPeriodEnd: false,
+    },
+  });
+
+  console.log(`Stripe webhook: Cancelled subscription ${subscription.id}`);
+}
+
+async function handleInvoicePaid(stripeInvoice: any) {
+  const { id, subscription, amount_paid, currency, invoice_pdf, hosted_invoice_url, number, period_start, period_end } = stripeInvoice;
+
+  // Find subscription by stripe subscription ID
+  const dbSubscription = await prisma.subscription.findFirst({
+    where: { stripeSubscriptionId: subscription },
+  });
+
+  if (!dbSubscription) {
+    console.log(`Stripe webhook: No subscription found for invoice`);
+    return;
+  }
+
+  // Create or update invoice
+  await prisma.invoice.upsert({
+    where: { stripeInvoiceId: id },
+    create: {
+      subscriptionId: dbSubscription.id,
+      stripeInvoiceId: id,
+      invoiceNumber: number || `INV-${Date.now()}`,
+      status: 'paid',
+      amount: amount_paid,
+      currency: currency || 'usd',
+      periodStart: new Date(period_start * 1000),
+      periodEnd: new Date(period_end * 1000),
+      pdfUrl: invoice_pdf,
+      hostedInvoiceUrl: hosted_invoice_url,
+      paidAt: new Date(),
+    },
+    update: {
+      status: 'paid',
+      pdfUrl: invoice_pdf,
+      hostedInvoiceUrl: hosted_invoice_url,
+      paidAt: new Date(),
+    },
+  });
+
+  // Update subscription status to active if it was past_due
+  if (dbSubscription.status === 'past_due') {
+    await prisma.subscription.update({
+      where: { id: dbSubscription.id },
+      data: { status: 'active' },
+    });
+  }
+
+  console.log(`Stripe webhook: Recorded paid invoice ${number}`);
+}
+
+async function handleInvoicePaymentFailed(stripeInvoice: any) {
+  const { subscription } = stripeInvoice;
+
+  const dbSubscription = await prisma.subscription.findFirst({
+    where: { stripeSubscriptionId: subscription },
+  });
+
+  if (!dbSubscription) {
+    return;
+  }
+
+  // Mark subscription as past_due
+  await prisma.subscription.update({
+    where: { id: dbSubscription.id },
+    data: { status: 'past_due' },
+  });
+
+  console.log(`Stripe webhook: Marked subscription ${dbSubscription.id} as past_due due to payment failure`);
+}
+
+async function handleCheckoutCompleted(session: any) {
+  const { client_reference_id, subscription: stripeSubscriptionId, metadata } = session;
+
+  if (!client_reference_id || !stripeSubscriptionId) {
+    console.log('Stripe webhook: Missing data in checkout session');
+    return;
+  }
+
+  const organizationId = client_reference_id;
+  const packageId = metadata?.packageId;
+
+  if (!packageId) {
+    console.log('Stripe webhook: Missing packageId in session metadata');
+    return;
+  }
+
+  // Update subscription with Stripe IDs
+  await prisma.subscription.upsert({
+    where: { organizationId },
+    create: {
+      organizationId,
+      packageId,
+      stripeSubscriptionId,
+      status: 'active',
+      currentPeriodStart: new Date(),
+      currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days default
+    },
+    update: {
+      packageId,
+      stripeSubscriptionId,
+      status: 'active',
+      trialEndsAt: null,
+    },
+  });
+
+  console.log(`Stripe webhook: Updated subscription for org ${organizationId} after checkout`);
+}
 
 export default router;
