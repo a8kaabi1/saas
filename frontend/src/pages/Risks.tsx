@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 interface Risk {
@@ -24,10 +24,15 @@ const canModifyRisks = (role: string | undefined): boolean => {
   return role !== 'viewer';
 };
 
+// Valid filter values
+const VALID_CATEGORIES = ['all', 'operational', 'data_privacy', 'bias_fairness', 'security', 'legal', 'reputational'];
+const VALID_STATUSES = ['all', 'open', 'in_progress', 'mitigated', 'accepted', 'closed'];
+
 export function Risks() {
   const { user, logout, token } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [risks, setRisks] = useState<Risk[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -41,8 +46,64 @@ export function Risks() {
   });
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+
+  // Initialize filters from URL parameters
+  const getInitialCategory = useCallback(() => {
+    const urlCategory = searchParams.get('category');
+    return urlCategory && VALID_CATEGORIES.includes(urlCategory) ? urlCategory : 'all';
+  }, [searchParams]);
+
+  const getInitialStatus = useCallback(() => {
+    const urlStatus = searchParams.get('status');
+    return urlStatus && VALID_STATUSES.includes(urlStatus) ? urlStatus : 'all';
+  }, [searchParams]);
+
+  const [categoryFilter, setCategoryFilter] = useState<string>(getInitialCategory);
+  const [statusFilter, setStatusFilter] = useState<string>(getInitialStatus);
+
+  // Sync URL params with filter state on mount and when URL changes
+  useEffect(() => {
+    const urlCategory = searchParams.get('category');
+    const urlStatus = searchParams.get('status');
+
+    if (urlCategory && VALID_CATEGORIES.includes(urlCategory) && urlCategory !== categoryFilter) {
+      setCategoryFilter(urlCategory);
+    }
+    if (urlStatus && VALID_STATUSES.includes(urlStatus) && urlStatus !== statusFilter) {
+      setStatusFilter(urlStatus);
+    }
+  }, [searchParams]);
+
+  // Update URL when filters change
+  const updateFiltersInUrl = useCallback((category: string, status: string) => {
+    const newParams = new URLSearchParams();
+    if (category !== 'all') {
+      newParams.set('category', category);
+    }
+    if (status !== 'all') {
+      newParams.set('status', status);
+    }
+    setSearchParams(newParams, { replace: true });
+  }, [setSearchParams]);
+
+  // Handler for category filter change
+  const handleCategoryChange = (value: string) => {
+    setCategoryFilter(value);
+    updateFiltersInUrl(value, statusFilter);
+  };
+
+  // Handler for status filter change
+  const handleStatusChange = (value: string) => {
+    setStatusFilter(value);
+    updateFiltersInUrl(categoryFilter, value);
+  };
+
+  // Handler for clearing all filters
+  const handleClearFilters = () => {
+    setCategoryFilter('all');
+    setStatusFilter('all');
+    setSearchParams({}, { replace: true });
+  };
 
   const canModify = canModifyRisks(user?.role);
 
@@ -208,10 +269,11 @@ export function Risks() {
         {/* Filters */}
         <div className="mb-6 flex gap-4 items-center">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-gray-700">Category:</span>
+            <label htmlFor="category-filter" className="text-sm font-medium text-gray-700">Category:</label>
             <select
+              id="category-filter"
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => handleCategoryChange(e.target.value)}
               className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary text-sm"
             >
               <option value="all">All</option>
@@ -224,10 +286,11 @@ export function Risks() {
             </select>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-gray-700">Status:</span>
+            <label htmlFor="status-filter" className="text-sm font-medium text-gray-700">Status:</label>
             <select
+              id="status-filter"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => handleStatusChange(e.target.value)}
               className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-primary focus:border-primary text-sm"
             >
               <option value="all">All</option>
@@ -309,7 +372,7 @@ export function Risks() {
               No risks match your current filters. Try adjusting the category or status filter.
             </p>
             <button
-              onClick={() => { setCategoryFilter('all'); setStatusFilter('all'); }}
+              onClick={handleClearFilters}
               className="mt-6 inline-flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
             >
               Clear Filters
