@@ -1,0 +1,2 @@
+name,description,systemOwner,businessUnit,deploymentStage,environment,isThirdParty,vendorName,modelProvider,modelVersion,dataSourcesDescription,dataSensitivity,riskTier,euAiActCategory,impactDomain,lifecycleStatus,startDate
+Imported AI System,Test imported system,Import Owner,Engineering,research,cloud,false,,,,,public,low,minimal,,active,

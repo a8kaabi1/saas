@@ -1,2 +1,3 @@
 name,description,systemOwner,businessUnit,deploymentStage,environment,isThirdParty,vendorName,modelProvider,modelVersion,dataSourcesDescription,dataSensitivity,riskTier,euAiActCategory,impactDomain,lifecycleStatus,startDate
-EXPORT_TEST_123,Test system for CSV export verification,,,research,cloud,false,,,,,internal,medium,minimal,,active,
+High Risk AI System,,,,research,cloud,false,,,,,internal,high,minimal,,active,
+Mobile Test AI System,,,,research,cloud,false,,,,,internal,medium,minimal,,active,
