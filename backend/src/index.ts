@@ -27,6 +27,7 @@ import policiesRoutes from './routes/policies';
 import notificationsRoutes from './routes/notifications';
 import slackRoutes from './routes/slack';
 import invitationsRoutes from './routes/invitations';
+import aiCreditsRoutes from './routes/aiCredits';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -75,6 +76,7 @@ app.use('/api/reports', reportsRoutes);
 app.use('/api/policies', policiesRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/slack', slackRoutes);
+app.use('/api/ai-credits', aiCreditsRoutes);
 
 // Public routes (no authentication required)
 app.use('/api/public', publicRoutes);

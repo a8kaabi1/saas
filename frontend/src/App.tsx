@@ -39,6 +39,7 @@ import { SessionTimeoutWarning } from './components/SessionTimeoutWarning';
 import { OnboardingTour } from './components/OnboardingTour';
 import { NotificationSettings } from './pages/settings/NotificationSettings';
 import { AcceptInvitation } from './pages/AcceptInvitation';
+import { AiUsage } from './pages/settings/AiUsage';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -252,6 +253,12 @@ function App() {
           <Route path="/settings/notifications" element={
             <ProtectedRoute>
               <NotificationSettings />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/settings/ai-usage" element={
+            <ProtectedRoute>
+              <AiUsage />
             </ProtectedRoute>
           } />
 

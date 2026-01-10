@@ -1537,4 +1537,665 @@
       - "Early access" quality, not rough beta
     </design_polish>
   </success_criteria>
+
+  <version_1_5_ai_infrastructure>
+    <overview>
+      Before implementing V2 AI features, establish the foundational infrastructure for AI usage tracking, credit management, and cost control. This ensures sustainable SaaS economics for AI-powered features.
+    </overview>
+
+    <database_schema>
+      <tables>
+        <ai_usage>
+          - id (UUID, PK)
+          - organization_id (UUID, FK)
+          - user_id (UUID, FK)
+          - feature (VARCHAR: scoring, classification, remediation, prediction)
+          - model (VARCHAR: claude-sonnet-4, claude-opus-4)
+          - tokens_input (INTEGER)
+          - tokens_output (INTEGER)
+          - credits_used (INTEGER)
+          - cost_usd (DECIMAL)
+          - request_id (VARCHAR, for debugging)
+          - created_at (TIMESTAMP)
+        </ai_usage>
+
+        <ai_credit_transactions>
+          - id (UUID, PK)
+          - organization_id (UUID, FK)
+          - type (ENUM: purchase, usage, reset, refund, bonus)
+          - credits (INTEGER, positive for additions, negative for usage)
+          - balance_after (INTEGER)
+          - description (TEXT)
+          - stripe_payment_id (VARCHAR, nullable)
+          - created_at (TIMESTAMP)
+        </ai_credit_transactions>
+      </tables>
+
+      <modifications>
+        - organizations: ADD ai_credits_balance (INTEGER, default 0)
+        - packages: ADD monthly_ai_credits (INTEGER)
+        - packages: ADD ai_features (JSONB, list of enabled AI features per tier)
+      </modifications>
+    </database_schema>
+
+    <credit_pricing>
+      <model>
+        - 1 AI Credit = ~1,000 tokens (input + output combined)
+        - Claude Sonnet: $3/1M input, $15/1M output
+        - Effective cost per credit: ~$0.009-0.015
+        - Sell credits at: $0.02 each (healthy margin)
+      </model>
+
+      <packages>
+        - Essential ($99/mo): 500 credits/month, basic scoring only
+        - Standard ($249/mo): 2,000 credits/month, + classification
+        - Comprehensive ($499/mo): 10,000 credits/month, all AI features
+        - Enterprise (custom): Unlimited credits, dedicated capacity
+      </packages>
+
+      <credit_packs>
+        - 1,000 credits: $20
+        - 5,000 credits: $80 (20% discount)
+        - 20,000 credits: $240 (40% discount)
+      </credit_packs>
+    </credit_pricing>
+
+    <api_endpoints>
+      - GET /api/ai-credits/balance - Current balance and usage stats
+      - GET /api/ai-credits/usage - Detailed usage history with filters
+      - GET /api/ai-credits/usage/summary - Monthly summary with breakdown
+      - POST /api/ai-credits/purchase - Create Stripe checkout for credit pack
+      - GET /api/ai-credits/transactions - Transaction history
+    </api_endpoints>
+
+    <features>
+      <feature id="302" name="AI Usage Database Schema">
+        Create Prisma models for ai_usage and ai_credit_transactions tables
+      </feature>
+      <feature id="303" name="AI Usage Tracking Service">
+        Service to track token usage, calculate costs, deduct credits
+      </feature>
+      <feature id="304" name="AI Credits Middleware">
+        Middleware to check credit balance before AI operations
+      </feature>
+      <feature id="305" name="AI Credits Balance Management">
+        API endpoints for balance, purchases, and transactions
+      </feature>
+      <feature id="306" name="AI Usage Dashboard Widget">
+        Dashboard component showing usage and remaining credits
+      </feature>
+      <feature id="307" name="AI Usage Analytics Page">
+        Full analytics page at /settings/ai-usage
+      </feature>
+      <feature id="308" name="Package AI Credit Limits">
+        Update packages table with credit allowances per tier
+      </feature>
+      <feature id="309" name="Monthly Credit Reset Job">
+        BullMQ job to reset credits on subscription renewal
+      </feature>
+      <feature id="310" name="AI Usage Notifications">
+        Alerts at 80% and 100% usage via email/in-app/Slack
+      </feature>
+      <feature id="311" name="LLM Provider Abstraction Update">
+        Wrap all Claude calls with automatic usage tracking
+      </feature>
+    </features>
+  </version_1_5_ai_infrastructure>
+
+  <version_2_roadmap>
+    <overview>
+      Version 2 focuses on Enterprise-grade capabilities and Advanced AI features to position AuditAI as the leading AI governance platform for large organizations. The roadmap spans three phases over 18-24 months.
+
+      PREREQUISITE: Complete V1.5 AI Infrastructure (features 302-311) before starting V2 AI features.
+    </overview>
+
+    <phase_1_short_term months="3-6">
+      <title>Foundation for Scale</title>
+      <description>Establish enterprise infrastructure and enhanced AI capabilities</description>
+
+      <advanced_ai_features>
+        <feature name="AI Risk Predictions">
+          <description>Predictive analytics for compliance risks based on historical audit data</description>
+          <tasks>
+            - Train ML models on past audit outcomes
+            - Risk trend analysis dashboard widget
+            - Early warning alerts for compliance drift
+            - Risk scoring confidence intervals
+          </tasks>
+        </feature>
+
+        <feature name="Smart Remediation Engine">
+          <description>AI-generated remediation plans with prioritization</description>
+          <tasks>
+            - Context-aware remediation suggestions
+            - Effort estimation for each recommendation
+            - Link remediation actions to risk items
+            - Track remediation effectiveness over time
+          </tasks>
+        </feature>
+
+        <feature name="Evidence Auto-Classification">
+          <description>Automatic categorization and relevance scoring of uploaded evidence</description>
+          <tasks>
+            - Document type detection (policy, procedure, screenshot, etc.)
+            - Auto-tagging evidence to relevant controls
+            - Duplicate evidence detection
+            - Gap analysis based on missing evidence types
+          </tasks>
+        </feature>
+      </advanced_ai_features>
+
+      <enterprise_features>
+        <feature name="Enhanced Audit Logging">
+          <description>Comprehensive audit trails for compliance and forensics</description>
+          <tasks>
+            - Immutable audit log storage
+            - Log export in SIEM-compatible formats (CEF, JSON)
+            - Log retention policies (configurable per org)
+            - Search and filter audit logs with date ranges
+            - Audit log dashboards and reports
+          </tasks>
+        </feature>
+
+        <feature name="Advanced RBAC">
+          <description>Granular permission system beyond fixed roles</description>
+          <tasks>
+            - Custom role creation
+            - Permission sets per module (view, create, edit, delete, approve)
+            - Resource-level permissions (specific audits, AI systems)
+            - Role inheritance and hierarchy
+            - Temporary role assignments with expiration
+          </tasks>
+        </feature>
+
+        <feature name="SSO Expansion">
+          <description>Support for additional identity providers</description>
+          <tasks>
+            - Okta integration
+            - Google Workspace SSO
+            - SAML 2.0 generic connector
+            - SCIM user provisioning/deprovisioning
+            - Just-in-time user provisioning
+          </tasks>
+        </feature>
+      </enterprise_features>
+
+      <database_additions>
+        <tables>
+          <custom_roles>
+            - id (UUID, PK)
+            - organization_id (UUID, FK)
+            - name (VARCHAR)
+            - description (TEXT)
+            - permissions (JSONB)
+            - is_system_role (BOOLEAN)
+            - created_at (TIMESTAMP)
+            - updated_at (TIMESTAMP)
+          </custom_roles>
+
+          <user_custom_roles>
+            - id (UUID, PK)
+            - user_id (UUID, FK)
+            - custom_role_id (UUID, FK)
+            - granted_by_id (UUID, FK)
+            - expires_at (TIMESTAMP, nullable)
+            - created_at (TIMESTAMP)
+          </user_custom_roles>
+
+          <ai_predictions>
+            - id (UUID, PK)
+            - organization_id (UUID, FK)
+            - ai_system_id (UUID, FK, nullable)
+            - prediction_type (ENUM: risk_score, compliance_drift, remediation_effort)
+            - predicted_value (JSONB)
+            - confidence (DECIMAL)
+            - factors (JSONB)
+            - created_at (TIMESTAMP)
+            - expires_at (TIMESTAMP)
+          </ai_predictions>
+
+          <remediation_plans>
+            - id (UUID, PK)
+            - audit_id (UUID, FK)
+            - risk_id (UUID, FK, nullable)
+            - title (VARCHAR)
+            - description (TEXT)
+            - priority (ENUM: critical, high, medium, low)
+            - effort_estimate (ENUM: small, medium, large, xlarge)
+            - status (ENUM: proposed, accepted, in_progress, completed, rejected)
+            - ai_generated (BOOLEAN)
+            - assigned_to_id (UUID, FK, nullable)
+            - due_date (DATE, nullable)
+            - completed_at (TIMESTAMP, nullable)
+            - created_at (TIMESTAMP)
+            - updated_at (TIMESTAMP)
+          </remediation_plans>
+        </tables>
+      </database_additions>
+
+      <api_endpoints>
+        - GET /api/predictions - List AI predictions for organization
+        - GET /api/predictions/:aiSystemId - Get predictions for specific AI system
+        - POST /api/predictions/generate - Trigger new prediction analysis
+        - GET /api/remediation-plans - List remediation plans
+        - POST /api/remediation-plans - Create remediation plan
+        - PUT /api/remediation-plans/:id - Update remediation plan
+        - GET /api/custom-roles - List custom roles
+        - POST /api/custom-roles - Create custom role
+        - PUT /api/custom-roles/:id - Update custom role
+        - DELETE /api/custom-roles/:id - Delete custom role
+        - POST /api/users/:id/custom-roles - Assign custom role to user
+      </api_endpoints>
+    </phase_1_short_term>
+
+    <phase_2_medium_term months="6-12">
+      <title>Enterprise Scale & Intelligence</title>
+      <description>Multi-organization management and continuous AI monitoring</description>
+
+      <advanced_ai_features>
+        <feature name="Continuous Compliance Monitoring">
+          <description>Real-time monitoring of AI systems for compliance drift</description>
+          <tasks>
+            - Integration APIs for AI system telemetry
+            - Automated compliance checks on schedule
+            - Drift detection algorithms
+            - Alert thresholds configuration
+            - Compliance score trending over time
+            - Integration with MLOps platforms (MLflow, Weights & Biases)
+          </tasks>
+        </feature>
+
+        <feature name="AI-Powered Questionnaire Assistance">
+          <description>Smart suggestions for questionnaire responses</description>
+          <tasks>
+            - Context from previous audits
+            - Document-based answer suggestions
+            - Compliance gap pre-filling
+            - Answer quality scoring
+            - Reference linking to evidence
+          </tasks>
+        </feature>
+
+        <feature name="Benchmark Analytics">
+          <description>Anonymous industry benchmarking for compliance scores</description>
+          <tasks>
+            - Anonymized data aggregation
+            - Industry/sector comparisons
+            - Framework-specific benchmarks
+            - Trend analysis across cohorts
+            - Opt-in/opt-out for data sharing
+          </tasks>
+        </feature>
+
+        <feature name="Natural Language Queries">
+          <description>Ask questions about compliance status in natural language</description>
+          <tasks>
+            - NLP query interface
+            - Conversational audit insights
+            - Report generation from prompts
+            - Compliance Q&A chatbot
+          </tasks>
+        </feature>
+      </advanced_ai_features>
+
+      <enterprise_features>
+        <feature name="Multi-Organization Management">
+          <description>Parent-child organization hierarchy for enterprises and consultants</description>
+          <tasks>
+            - Organization hierarchy (parent/child)
+            - Cross-org dashboard for parent admins
+            - Consolidated billing for enterprise
+            - Policy template sharing across orgs
+            - Centralized user management
+            - Cross-org reporting and analytics
+            - Org-specific branding within hierarchy
+          </tasks>
+        </feature>
+
+        <feature name="White-Label Solution">
+          <description>Full branding customization for resellers and consultants</description>
+          <tasks>
+            - Custom domain support (CNAME)
+            - Logo, colors, typography customization
+            - Custom email templates
+            - Branded certificate templates
+            - Custom landing pages
+            - Reseller dashboard
+            - Revenue sharing/billing split
+          </tasks>
+        </feature>
+
+        <feature name="Advanced Workflow Engine">
+          <description>Configurable approval workflows for audits and policies</description>
+          <tasks>
+            - Multi-step approval chains
+            - Conditional routing based on risk level
+            - Parallel approvals
+            - Escalation rules
+            - SLA tracking
+            - Workflow templates
+            - Approval delegation
+          </tasks>
+        </feature>
+
+        <feature name="Enterprise Integrations">
+          <description>Connect with enterprise systems</description>
+          <tasks>
+            - ServiceNow integration (ITSM tickets from risks)
+            - Jira integration (action items sync)
+            - Microsoft Teams notifications
+            - Confluence policy sync
+            - SharePoint evidence import
+            - Webhook events for all major actions
+          </tasks>
+        </feature>
+      </enterprise_features>
+
+      <database_additions>
+        <tables>
+          <organization_hierarchy>
+            - id (UUID, PK)
+            - parent_org_id (UUID, FK)
+            - child_org_id (UUID, FK)
+            - relationship_type (ENUM: subsidiary, client, partner)
+            - permissions (JSONB)
+            - created_at (TIMESTAMP)
+          </organization_hierarchy>
+
+          <white_label_configs>
+            - id (UUID, PK)
+            - organization_id (UUID, FK, unique)
+            - custom_domain (VARCHAR, nullable)
+            - logo_url (VARCHAR)
+            - primary_color (VARCHAR)
+            - secondary_color (VARCHAR)
+            - font_family (VARCHAR)
+            - email_from_name (VARCHAR)
+            - email_from_address (VARCHAR)
+            - certificate_template_id (UUID, FK, nullable)
+            - is_active (BOOLEAN)
+            - created_at (TIMESTAMP)
+            - updated_at (TIMESTAMP)
+          </white_label_configs>
+
+          <workflow_definitions>
+            - id (UUID, PK)
+            - organization_id (UUID, FK)
+            - name (VARCHAR)
+            - description (TEXT)
+            - trigger_type (ENUM: audit_submit, policy_publish, risk_critical, manual)
+            - steps (JSONB)
+            - conditions (JSONB)
+            - is_active (BOOLEAN)
+            - created_at (TIMESTAMP)
+            - updated_at (TIMESTAMP)
+          </workflow_definitions>
+
+          <workflow_instances>
+            - id (UUID, PK)
+            - workflow_definition_id (UUID, FK)
+            - resource_type (VARCHAR)
+            - resource_id (UUID)
+            - current_step (INTEGER)
+            - status (ENUM: pending, in_progress, completed, cancelled, escalated)
+            - started_at (TIMESTAMP)
+            - completed_at (TIMESTAMP, nullable)
+            - data (JSONB)
+          </workflow_instances>
+
+          <compliance_monitors>
+            - id (UUID, PK)
+            - organization_id (UUID, FK)
+            - ai_system_id (UUID, FK)
+            - monitor_type (ENUM: api_telemetry, scheduled_check, drift_detection)
+            - config (JSONB)
+            - schedule (VARCHAR, cron format)
+            - last_run_at (TIMESTAMP, nullable)
+            - next_run_at (TIMESTAMP)
+            - status (ENUM: active, paused, error)
+            - created_at (TIMESTAMP)
+          </compliance_monitors>
+
+          <compliance_events>
+            - id (UUID, PK)
+            - monitor_id (UUID, FK)
+            - event_type (ENUM: check_passed, check_failed, drift_detected, threshold_exceeded)
+            - severity (ENUM: info, warning, critical)
+            - details (JSONB)
+            - acknowledged (BOOLEAN)
+            - acknowledged_by_id (UUID, FK, nullable)
+            - created_at (TIMESTAMP)
+          </compliance_events>
+        </tables>
+      </database_additions>
+
+      <api_endpoints>
+        - GET /api/organizations/:id/children - List child organizations
+        - POST /api/organizations/:id/children - Add child organization
+        - GET /api/white-label - Get white-label config
+        - PUT /api/white-label - Update white-label config
+        - GET /api/workflows - List workflow definitions
+        - POST /api/workflows - Create workflow
+        - GET /api/workflows/:id/instances - List workflow instances
+        - POST /api/workflows/:id/trigger - Manually trigger workflow
+        - PUT /api/workflow-instances/:id/approve - Approve workflow step
+        - PUT /api/workflow-instances/:id/reject - Reject workflow step
+        - GET /api/monitors - List compliance monitors
+        - POST /api/monitors - Create monitor
+        - GET /api/monitors/:id/events - Get monitor events
+        - POST /api/monitors/:id/acknowledge - Acknowledge event
+        - GET /api/benchmarks - Get industry benchmarks
+        - POST /api/ai/query - Natural language query endpoint
+      </api_endpoints>
+    </phase_2_medium_term>
+
+    <phase_3_long_term months="12-24">
+      <title>AI Governance Platform</title>
+      <description>Transform into comprehensive AI governance and risk management platform</description>
+
+      <advanced_ai_features>
+        <feature name="Autonomous Audit Agent">
+          <description>AI agent that can conduct preliminary audits autonomously</description>
+          <tasks>
+            - Document ingestion and analysis
+            - Automated questionnaire completion (draft mode)
+            - Evidence gathering recommendations
+            - Pre-audit readiness assessment
+            - Human-in-the-loop review workflow
+          </tasks>
+        </feature>
+
+        <feature name="Model Card Generator">
+          <description>Automated AI model documentation generation</description>
+          <tasks>
+            - Template-based model cards
+            - Auto-populate from inventory data
+            - Bias and fairness metrics integration
+            - Version tracking for model cards
+            - Export to standard formats (Hugging Face, Google)
+          </tasks>
+        </feature>
+
+        <feature name="AI Incident Management">
+          <description>Track and respond to AI-related incidents</description>
+          <tasks>
+            - Incident reporting portal
+            - Severity classification
+            - Root cause analysis templates
+            - Remediation tracking
+            - Regulatory notification workflows
+            - Incident metrics and dashboards
+          </tasks>
+        </feature>
+
+        <feature name="Explainability Dashboard">
+          <description>Visualize AI decision explanations for compliance</description>
+          <tasks>
+            - Integration with explainability tools (SHAP, LIME)
+            - Decision audit trails
+            - Feature importance visualization
+            - Counterfactual explanations
+            - Bias detection reports
+          </tasks>
+        </feature>
+      </advanced_ai_features>
+
+      <enterprise_features>
+        <feature name="Global Compliance Hub">
+          <description>Manage compliance across multiple jurisdictions</description>
+          <tasks>
+            - Multi-region deployment support
+            - Jurisdiction-specific framework mapping
+            - Cross-border data flow tracking
+            - Regulatory calendar (deadlines, updates)
+            - Regulatory change impact analysis
+          </tasks>
+        </feature>
+
+        <feature name="Advanced Analytics Platform">
+          <description>Business intelligence for AI governance</description>
+          <tasks>
+            - Custom dashboard builder
+            - Report scheduling and distribution
+            - Executive summary generator
+            - Board-ready presentations
+            - KPI tracking and alerts
+            - Data export to BI tools (Tableau, Power BI)
+          </tasks>
+        </feature>
+
+        <feature name="Marketplace">
+          <description>Ecosystem of add-ons and integrations</description>
+          <tasks>
+            - Partner integration directory
+            - Framework template marketplace
+            - Policy template library
+            - Third-party assessment providers
+            - Consulting partner network
+          </tasks>
+        </feature>
+
+        <feature name="API-First Platform">
+          <description>Full platform capabilities via API</description>
+          <tasks>
+            - GraphQL API option
+            - Webhook subscriptions for all events
+            - API rate limiting tiers
+            - Developer portal
+            - SDKs for Python, JavaScript, Go
+            - API versioning strategy
+          </tasks>
+        </feature>
+      </enterprise_features>
+
+      <database_additions>
+        <tables>
+          <ai_incidents>
+            - id (UUID, PK)
+            - organization_id (UUID, FK)
+            - ai_system_id (UUID, FK)
+            - title (VARCHAR)
+            - description (TEXT)
+            - severity (ENUM: low, medium, high, critical)
+            - status (ENUM: reported, investigating, mitigating, resolved, closed)
+            - reported_by_id (UUID, FK)
+            - assigned_to_id (UUID, FK, nullable)
+            - root_cause (TEXT, nullable)
+            - resolution (TEXT, nullable)
+            - regulatory_notification_required (BOOLEAN)
+            - regulatory_notification_sent_at (TIMESTAMP, nullable)
+            - occurred_at (TIMESTAMP)
+            - detected_at (TIMESTAMP)
+            - resolved_at (TIMESTAMP, nullable)
+            - created_at (TIMESTAMP)
+            - updated_at (TIMESTAMP)
+          </ai_incidents>
+
+          <model_cards>
+            - id (UUID, PK)
+            - ai_system_id (UUID, FK)
+            - version (VARCHAR)
+            - content (JSONB)
+            - status (ENUM: draft, published, archived)
+            - published_at (TIMESTAMP, nullable)
+            - created_by_id (UUID, FK)
+            - created_at (TIMESTAMP)
+            - updated_at (TIMESTAMP)
+          </model_cards>
+
+          <regulatory_updates>
+            - id (UUID, PK)
+            - framework_id (UUID, FK)
+            - title (VARCHAR)
+            - summary (TEXT)
+            - effective_date (DATE)
+            - impact_level (ENUM: low, medium, high)
+            - source_url (VARCHAR)
+            - affected_controls (JSONB)
+            - created_at (TIMESTAMP)
+          </regulatory_updates>
+
+          <marketplace_items>
+            - id (UUID, PK)
+            - type (ENUM: integration, template, framework, service)
+            - name (VARCHAR)
+            - description (TEXT)
+            - provider_name (VARCHAR)
+            - provider_url (VARCHAR)
+            - pricing (JSONB)
+            - config_schema (JSONB)
+            - is_verified (BOOLEAN)
+            - rating (DECIMAL)
+            - install_count (INTEGER)
+            - created_at (TIMESTAMP)
+          </marketplace_items>
+        </tables>
+      </database_additions>
+    </phase_3_long_term>
+
+    <success_metrics>
+      <phase_1>
+        - Custom roles adopted by 50% of enterprise customers
+        - AI prediction accuracy above 80%
+        - 3+ SSO providers supported
+        - Average remediation time reduced by 30%
+      </phase_1>
+      <phase_2>
+        - 10+ multi-org enterprise deployments
+        - 5+ white-label partners
+        - Continuous monitoring active for 100+ AI systems
+        - 80% workflow automation rate
+      </phase_2>
+      <phase_3>
+        - Platform API handling 1M+ requests/day
+        - 50+ marketplace integrations
+        - Autonomous audit reducing manual effort by 60%
+        - Global presence in 5+ regulatory jurisdictions
+      </phase_3>
+    </success_metrics>
+
+    <technical_considerations>
+      <scalability>
+        - Microservices architecture for phase 2+
+        - Event-driven architecture with message queues
+        - Read replicas for reporting workloads
+        - CDN for global static assets
+        - Kubernetes for container orchestration
+      </scalability>
+      <ai_infrastructure>
+        - Dedicated ML pipeline infrastructure
+        - Model versioning and registry
+        - A/B testing for AI features
+        - Cost optimization for LLM usage
+        - On-premise LLM option for sensitive data
+      </ai_infrastructure>
+      <security>
+        - SOC 2 Type II certification
+        - ISO 27001 certification
+        - Penetration testing quarterly
+        - Bug bounty program
+        - Zero-trust architecture
+      </security>
+    </technical_considerations>
+  </version_2_roadmap>
 </project_specification>

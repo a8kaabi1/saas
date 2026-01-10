@@ -25,25 +25,28 @@ model Organization {
   publicRegistryOptIn Boolean  @default(true) @map("public_registry_opt_in")
   pdplConsentGiven    Boolean  @default(false) @map("pdpl_consent_given")
   pdplConsentDate     DateTime? @map("pdpl_consent_date")
+  aiCreditsBalance    Int      @default(0) @map("ai_credits_balance")
   createdAt           DateTime @default(now()) @map("created_at")
   updatedAt           DateTime @updatedAt @map("updated_at")
 
   // Relations
-  users           User[]
-  invitations     Invitation[]
-  subscription    Subscription?
-  aiSystems       AiSystem[]
-  audits          Audit[]
-  evidenceFiles   EvidenceFile[]
-  certificates    Certificate[]
-  policies        Policy[]
-  risks           Risk[]
-  vendors         Vendor[]
-  notifications   Notification[]
-  apiKeys         ApiKey[]
-  slackIntegration SlackIntegration?
-  ssoConfiguration SsoConfiguration?
-  auditLogs       AuditLog[]
+  users                User[]
+  invitations          Invitation[]
+  subscription         Subscription?
+  aiSystems            AiSystem[]
+  audits               Audit[]
+  evidenceFiles        EvidenceFile[]
+  certificates         Certificate[]
+  policies             Policy[]
+  risks                Risk[]
+  vendors              Vendor[]
+  notifications        Notification[]
+  apiKeys              ApiKey[]
+  slackIntegration     SlackIntegration?
+  ssoConfiguration     SsoConfiguration?
+  auditLogs            AuditLog[]
+  aiUsage              AiUsage[]
+  aiCreditTransactions AiCreditTransaction[]
 
   @@map("organizations")
 }
@@ -92,6 +95,7 @@ model User {
   vendorEvidence      VendorEvidence[]
   apiKeysCreated      ApiKey[]
   linkedPolicyEvidence AuditPolicyEvidence[]
+  aiUsage             AiUsage[]
 
   @@map("users")
 }
@@ -147,6 +151,8 @@ model Package {
   features               Json    @default("[]")
   isActive               Boolean @default(true) @map("is_active")
   sortOrder              Int     @default(0) @map("sort_order")
+  monthlyAiCredits       Int     @default(0) @map("monthly_ai_credits")
+  aiFeatures             Json    @default("[]") @map("ai_features") // Array of enabled AI feature types
 
   subscriptions          Subscription[] @relation("currentPackage")
   scheduledSubscriptions Subscription[] @relation("scheduledPackage")
@@ -987,6 +993,67 @@ model SsoConfiguration {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@map("sso_configurations")
+}
+
+// ============================================================
+// AI Usage and Credits
+// ============================================================
+
+enum AiFeatureType {
+  scoring
+  classification
+  remediation
+  prediction
+  evidence_analysis
+  report_generation
+}
+
+enum AiCreditTransactionType {
+  purchase
+  usage
+  reset
+  refund
+  bonus
+  subscription_grant
+}
+
+model AiUsage {
+  id             String        @id @default(uuid())
+  organizationId String        @map("organization_id")
+  userId         String        @map("user_id")
+  feature        AiFeatureType
+  model          String        // e.g., "claude-sonnet-4", "claude-opus-4"
+  tokensInput    Int           @map("tokens_input")
+  tokensOutput   Int           @map("tokens_output")
+  creditsUsed    Int           @map("credits_used")
+  costUsd        Decimal       @map("cost_usd")
+  requestId      String        @map("request_id")
+  metadata       Json          @default("{}")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@index([organizationId, createdAt])
+  @@index([userId, createdAt])
+  @@map("ai_usage")
+}
+
+model AiCreditTransaction {
+  id               String                   @id @default(uuid())
+  organizationId   String                   @map("organization_id")
+  type             AiCreditTransactionType
+  credits          Int                      // Positive for additions, negative for usage
+  balanceAfter     Int                      @map("balance_after")
+  description      String?
+  stripePaymentId  String?                  @map("stripe_payment_id")
+  relatedUsageId   String?                  @map("related_usage_id")
+  createdAt        DateTime                 @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@map("ai_credit_transactions")
 }
 
 // ============================================================

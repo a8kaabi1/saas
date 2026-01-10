@@ -2,6 +2,7 @@ import { useAuth } from '../context/AuthContext';
 import { Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import NotificationBell from '../components/NotificationBell';
+import AiUsageWidget from '../components/AiUsageWidget';
 
 interface Subscription {
   status: string;
@@ -363,6 +364,14 @@ export function Dashboard() {
                           onClick={() => setSettingsOpen(false)}
                         >
                           Organization
+                        </Link>
+
+                        <Link
+                          to="/settings/ai-usage"
+                          className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                          onClick={() => setSettingsOpen(false)}
+                        >
+                          AI Usage
                         </Link>
 
                         {/* Admin-only settings */}
@@ -1069,10 +1078,15 @@ export function Dashboard() {
           )}
         </div>
 
-        {/* Quick Actions - Only shown to non-viewers */}
-        {canModify && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h3>
+        {/* AI Usage Widget + Quick Actions Row */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+          {/* AI Usage Widget */}
+          <AiUsageWidget />
+
+          {/* Quick Actions - Only shown to non-viewers */}
+          {canModify && (
+            <div className="lg:col-span-2 bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {canCreateAudits && (
                 <Link
@@ -1121,8 +1135,9 @@ export function Dashboard() {
                 </div>
               </Link>
             </div>
-          </div>
-        )}
+            </div>
+          )}
+        </div>
 
         {/* Viewer notice */}
         {isViewer && (
