@@ -1554,6 +1554,246 @@ router.get('/analytics', authenticatePlatformAdmin, async (req: Request, res: Re
 });
 
 // ============================================================
+// Revenue Analytics (Feature 327)
+// ============================================================
+
+router.get('/analytics/revenue', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const now = new Date();
+    const currentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const yearAgo = new Date(now.getFullYear() - 1, now.getMonth(), 1);
+
+    // Get all active subscriptions with their packages
+    const activeSubscriptions = await prisma.subscription.findMany({
+      where: {
+        status: 'active',
+      },
+      include: {
+        package: {
+          select: {
+            id: true,
+            name: true,
+            priceMonthly: true,
+            priceYearly: true,
+          },
+        },
+      },
+    });
+
+    // Calculate current MRR (Monthly Recurring Revenue)
+    let currentMRR = 0;
+    const revenueByPackage: Record<string, { name: string; mrr: number; count: number }> = {};
+
+    for (const sub of activeSubscriptions) {
+      // Assume monthly pricing for simplicity
+      const monthlyPrice = Number(sub.package.priceMonthly) || 0;
+      currentMRR += monthlyPrice;
+
+      if (!revenueByPackage[sub.packageId]) {
+        revenueByPackage[sub.packageId] = {
+          name: sub.package.name,
+          mrr: 0,
+          count: 0,
+        };
+      }
+      revenueByPackage[sub.packageId].mrr += monthlyPrice;
+      revenueByPackage[sub.packageId].count++;
+    }
+
+    // Calculate MRR history (last 12 months)
+    const mrrHistory: { month: string; mrr: number; subscriptions: number }[] = [];
+
+    for (let i = 11; i >= 0; i--) {
+      const monthStart = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59);
+
+      // Get subscriptions that were active during that month
+      const monthSubscriptions = await prisma.subscription.findMany({
+        where: {
+          status: 'active',
+          currentPeriodStart: { lte: monthEnd },
+          currentPeriodEnd: { gte: monthStart },
+        },
+        include: {
+          package: {
+            select: { priceMonthly: true },
+          },
+        },
+      });
+
+      const monthMRR = monthSubscriptions.reduce((sum, sub) => {
+        return sum + (Number(sub.package.priceMonthly) || 0);
+      }, 0);
+
+      mrrHistory.push({
+        month: monthStart.toISOString().slice(0, 7), // YYYY-MM format
+        mrr: monthMRR,
+        subscriptions: monthSubscriptions.length,
+      });
+    }
+
+    // Calculate churn rate (last 6 months)
+    const churnHistory: { month: string; rate: number; churned: number; total: number }[] = [];
+
+    for (let i = 5; i >= 0; i--) {
+      const monthStart = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59);
+      const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - i - 1, 1);
+
+      // Count subscriptions at start of month
+      const startOfMonthSubs = await prisma.subscription.count({
+        where: {
+          status: 'active',
+          createdAt: { lt: monthStart },
+        },
+      });
+
+      // Count churned subscriptions during the month
+      const churnedSubs = await prisma.subscription.count({
+        where: {
+          status: 'canceled',
+          updatedAt: {
+            gte: monthStart,
+            lte: monthEnd,
+          },
+        },
+      });
+
+      const churnRate = startOfMonthSubs > 0
+        ? (churnedSubs / startOfMonthSubs) * 100
+        : 0;
+
+      churnHistory.push({
+        month: monthStart.toISOString().slice(0, 7),
+        rate: Math.round(churnRate * 100) / 100,
+        churned: churnedSubs,
+        total: startOfMonthSubs,
+      });
+    }
+
+    // Calculate average churn rate
+    const avgChurnRate = churnHistory.length > 0
+      ? churnHistory.reduce((sum, c) => sum + c.rate, 0) / churnHistory.length
+      : 0;
+
+    // Calculate month-over-month growth
+    const lastMonthMRR = mrrHistory.length >= 2 ? mrrHistory[mrrHistory.length - 2].mrr : 0;
+    const mrrGrowthRate = lastMonthMRR > 0
+      ? ((currentMRR - lastMonthMRR) / lastMonthMRR) * 100
+      : 0;
+
+    // Calculate ARR (Annual Recurring Revenue)
+    const currentARR = currentMRR * 12;
+
+    // Revenue projections (next 6 months)
+    const projections: { month: string; projectedMRR: number; projectedARR: number }[] = [];
+    let projectedMRR = currentMRR;
+
+    // Use average MRR growth for projection
+    const avgGrowthRate = mrrHistory.length >= 3
+      ? ((mrrHistory[mrrHistory.length - 1].mrr - mrrHistory[mrrHistory.length - 3].mrr) /
+         (mrrHistory[mrrHistory.length - 3].mrr || 1)) / 2 * 100
+      : 5; // Default 5% monthly growth
+
+    for (let i = 1; i <= 6; i++) {
+      const futureMonth = new Date(now.getFullYear(), now.getMonth() + i, 1);
+      projectedMRR = projectedMRR * (1 + avgGrowthRate / 100);
+
+      projections.push({
+        month: futureMonth.toISOString().slice(0, 7),
+        projectedMRR: Math.round(projectedMRR),
+        projectedARR: Math.round(projectedMRR * 12),
+      });
+    }
+
+    // Get paid invoices summary
+    const paidInvoices = await prisma.invoice.aggregate({
+      where: {
+        status: 'paid',
+        paidAt: { gte: yearAgo },
+      },
+      _sum: { amount: true },
+      _count: true,
+    });
+
+    const monthlyPaidInvoices = await prisma.invoice.aggregate({
+      where: {
+        status: 'paid',
+        paidAt: { gte: currentMonth },
+      },
+      _sum: { amount: true },
+      _count: true,
+    });
+
+    // Get trial conversion data
+    const trialsThisMonth = await prisma.subscription.count({
+      where: {
+        status: 'trial',
+        createdAt: { gte: lastMonth },
+      },
+    });
+
+    const conversionsThisMonth = await prisma.subscription.count({
+      where: {
+        status: 'active',
+        createdAt: { gte: lastMonth },
+        trialEndsAt: { not: null }, // Had a trial
+      },
+    });
+
+    const trialConversionRate = trialsThisMonth > 0
+      ? (conversionsThisMonth / trialsThisMonth) * 100
+      : 0;
+
+    // LTV calculation (simple: MRR / churn rate)
+    const avgCustomerLifetime = avgChurnRate > 0 ? 1 / (avgChurnRate / 100) : 24; // months
+    const avgMRRPerCustomer = activeSubscriptions.length > 0
+      ? currentMRR / activeSubscriptions.length
+      : 0;
+    const estimatedLTV = avgMRRPerCustomer * avgCustomerLifetime;
+
+    res.json({
+      mrr: {
+        current: Math.round(currentMRR),
+        lastMonth: lastMonthMRR,
+        growthRate: Math.round(mrrGrowthRate * 100) / 100,
+        history: mrrHistory,
+      },
+      arr: {
+        current: Math.round(currentARR),
+        projected: Math.round(currentARR * (1 + avgGrowthRate / 100)),
+      },
+      churn: {
+        currentRate: Math.round(avgChurnRate * 100) / 100,
+        history: churnHistory,
+      },
+      revenueByPackage: Object.entries(revenueByPackage).map(([packageId, data]) => ({
+        packageId,
+        ...data,
+      })),
+      projections,
+      invoices: {
+        yearlyTotal: Number(paidInvoices._sum.amount || 0) / 100, // Convert from cents
+        yearlyCount: paidInvoices._count,
+        monthlyTotal: Number(monthlyPaidInvoices._sum.amount || 0) / 100,
+        monthlyCount: monthlyPaidInvoices._count,
+      },
+      metrics: {
+        activeSubscriptions: activeSubscriptions.length,
+        avgMRRPerCustomer: Math.round(avgMRRPerCustomer),
+        estimatedLTV: Math.round(estimatedLTV),
+        avgCustomerLifetimeMonths: Math.round(avgCustomerLifetime * 10) / 10,
+        trialConversionRate: Math.round(trialConversionRate * 10) / 10,
+      },
+    });
+  } catch (error) {
+    console.error('Revenue analytics error:', error);
+    res.status(500).json({ message: 'Failed to get revenue analytics' });
+  }
+});
+
+// ============================================================
 // System Health Monitoring (Feature 317)
 // ============================================================
 

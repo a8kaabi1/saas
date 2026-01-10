@@ -55,6 +55,7 @@ import { PlatformAdminOrganizationDetail } from './pages/platform-admin/Platform
 import { PlatformAdminUserDetail } from './pages/platform-admin/PlatformAdminUserDetail';
 import { PlatformAdminAuditLogs } from './pages/platform-admin/PlatformAdminAuditLogs';
 import PlatformAdminSecurity from './pages/platform-admin/PlatformAdminSecurity';
+import PlatformAdminRevenue from './pages/platform-admin/PlatformAdminRevenue';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -137,6 +138,11 @@ function App() {
           <Route path="/platform-admin/security" element={
             <PlatformAdminProvider>
               <PlatformAdminSecurity />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/revenue" element={
+            <PlatformAdminProvider>
+              <PlatformAdminRevenue />
             </PlatformAdminProvider>
           } />
 
