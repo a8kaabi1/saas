@@ -1753,4 +1753,463 @@ router.delete('/users/:id', authenticatePlatformAdmin, async (req: Request, res:
   }
 });
 
+// ============================================================
+// Subscription Controls (Feature 323)
+// ============================================================
+
+// Manual status override for subscription
+router.post('/subscriptions/:id/override-status', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { status, reason } = req.body;
+
+    const validStatuses = ['trial', 'active', 'past_due', 'canceled', 'expired'];
+    if (!status || !validStatuses.includes(status)) {
+      return res.status(400).json({ message: 'Invalid status. Must be one of: trial, active, past_due, canceled, expired' });
+    }
+
+    const subscription = await prisma.subscription.findUnique({
+      where: { id },
+      include: { organization: { select: { name: true } } },
+    });
+
+    if (!subscription) {
+      return res.status(404).json({ message: 'Subscription not found' });
+    }
+
+    const previousStatus = subscription.status;
+
+    // Update subscription status
+    const updateData: any = { status };
+
+    // Handle specific status changes
+    if (status === 'active') {
+      // When activating, set current period if not set
+      const now = new Date();
+      const oneMonthLater = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+      updateData.currentPeriodStart = now;
+      updateData.currentPeriodEnd = oneMonthLater;
+      updateData.cancelAtPeriodEnd = false;
+    } else if (status === 'canceled') {
+      updateData.cancelAtPeriodEnd = true;
+    }
+
+    const updated = await prisma.subscription.update({
+      where: { id },
+      data: updateData,
+      include: {
+        organization: { select: { id: true, name: true } },
+        package: { select: { name: true } },
+      },
+    });
+
+    res.json({
+      message: `Subscription status changed from ${previousStatus} to ${status}`,
+      subscription: {
+        id: updated.id,
+        organization: updated.organization,
+        package: updated.package,
+        previousStatus,
+        newStatus: status,
+        reason: reason || 'Platform admin override',
+      },
+    });
+  } catch (error) {
+    console.error('Override status error:', error);
+    res.status(500).json({ message: 'Failed to override subscription status' });
+  }
+});
+
+// Adjust AI credits for an organization
+router.post('/organizations/:id/adjust-credits', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { amount, type, description } = req.body;
+
+    if (typeof amount !== 'number' || amount === 0) {
+      return res.status(400).json({ message: 'Amount must be a non-zero number' });
+    }
+
+    const validTypes = ['bonus', 'refund', 'reset', 'subscription_grant'];
+    if (!type || !validTypes.includes(type)) {
+      return res.status(400).json({ message: 'Type must be one of: bonus, refund, reset, subscription_grant' });
+    }
+
+    const organization = await prisma.organization.findUnique({
+      where: { id },
+      select: { id: true, name: true, aiCreditsBalance: true },
+    });
+
+    if (!organization) {
+      return res.status(404).json({ message: 'Organization not found' });
+    }
+
+    const previousBalance = organization.aiCreditsBalance;
+    let newBalance = previousBalance + amount;
+
+    // For reset type, set to absolute value
+    if (type === 'reset') {
+      newBalance = Math.abs(amount);
+    }
+
+    // Ensure balance doesn't go negative
+    if (newBalance < 0) {
+      return res.status(400).json({ message: 'Cannot reduce balance below zero. Current balance: ' + previousBalance });
+    }
+
+    // Update organization credits and create transaction record
+    const [updatedOrg, transaction] = await prisma.$transaction([
+      prisma.organization.update({
+        where: { id },
+        data: { aiCreditsBalance: newBalance },
+        select: { id: true, name: true, aiCreditsBalance: true },
+      }),
+      prisma.aiCreditTransaction.create({
+        data: {
+          organizationId: id,
+          type,
+          credits: type === 'reset' ? Math.abs(amount) - previousBalance : amount,
+          balanceAfter: newBalance,
+          description: description || `Platform admin ${type}: ${amount > 0 ? '+' : ''}${amount} credits`,
+        },
+      }),
+    ]);
+
+    res.json({
+      message: `AI credits adjusted successfully`,
+      organization: updatedOrg,
+      transaction: {
+        id: transaction.id,
+        type,
+        previousBalance,
+        adjustment: type === 'reset' ? `Set to ${newBalance}` : (amount > 0 ? `+${amount}` : amount),
+        newBalance,
+        description: transaction.description,
+      },
+    });
+  } catch (error) {
+    console.error('Adjust credits error:', error);
+    res.status(500).json({ message: 'Failed to adjust AI credits' });
+  }
+});
+
+// Get invoices for management (with filtering)
+router.get('/invoices', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { status, subscriptionId, organizationId, page = '1', limit = '20' } = req.query;
+    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+
+    const where: any = {};
+
+    if (status && status !== 'all') {
+      where.status = status as string;
+    }
+
+    if (subscriptionId) {
+      where.subscriptionId = subscriptionId as string;
+    }
+
+    if (organizationId) {
+      where.subscription = { organizationId: organizationId as string };
+    }
+
+    const [invoices, total] = await Promise.all([
+      prisma.invoice.findMany({
+        where,
+        skip,
+        take: parseInt(limit as string),
+        orderBy: { createdAt: 'desc' },
+        include: {
+          subscription: {
+            include: {
+              organization: { select: { id: true, name: true } },
+              package: { select: { name: true } },
+            },
+          },
+        },
+      }),
+      prisma.invoice.count({ where }),
+    ]);
+
+    res.json({
+      invoices: invoices.map(inv => ({
+        id: inv.id,
+        invoiceNumber: inv.invoiceNumber,
+        status: inv.status,
+        amount: Number(inv.amount) / 100, // Convert from cents
+        currency: inv.currency,
+        description: inv.description,
+        periodStart: inv.periodStart,
+        periodEnd: inv.periodEnd,
+        paidAt: inv.paidAt,
+        createdAt: inv.createdAt,
+        organization: inv.subscription.organization,
+        package: inv.subscription.package?.name,
+        pdfUrl: inv.pdfUrl,
+        hostedInvoiceUrl: inv.hostedInvoiceUrl,
+      })),
+      pagination: {
+        total,
+        page: parseInt(page as string),
+        limit: parseInt(limit as string),
+        totalPages: Math.ceil(total / parseInt(limit as string)),
+      },
+    });
+  } catch (error) {
+    console.error('Get invoices error:', error);
+    res.status(500).json({ message: 'Failed to get invoices' });
+  }
+});
+
+// Create manual invoice
+router.post('/invoices', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { subscriptionId, amount, description, periodStart, periodEnd, status } = req.body;
+
+    if (!subscriptionId || !amount) {
+      return res.status(400).json({ message: 'Subscription ID and amount are required' });
+    }
+
+    const subscription = await prisma.subscription.findUnique({
+      where: { id: subscriptionId },
+      include: { organization: { select: { name: true } } },
+    });
+
+    if (!subscription) {
+      return res.status(404).json({ message: 'Subscription not found' });
+    }
+
+    // Generate invoice number
+    const lastInvoice = await prisma.invoice.findFirst({
+      orderBy: { createdAt: 'desc' },
+      select: { invoiceNumber: true },
+    });
+
+    const lastNumber = lastInvoice?.invoiceNumber
+      ? parseInt(lastInvoice.invoiceNumber.replace('INV-', ''))
+      : 0;
+    const invoiceNumber = `INV-${String(lastNumber + 1).padStart(6, '0')}`;
+
+    const now = new Date();
+    const invoice = await prisma.invoice.create({
+      data: {
+        subscriptionId,
+        invoiceNumber,
+        status: status || 'draft',
+        amount: Math.round(amount * 100), // Convert to cents
+        currency: 'usd',
+        description: description || 'Manual invoice',
+        periodStart: periodStart ? new Date(periodStart) : now,
+        periodEnd: periodEnd ? new Date(periodEnd) : new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+      },
+      include: {
+        subscription: {
+          include: {
+            organization: { select: { id: true, name: true } },
+          },
+        },
+      },
+    });
+
+    res.status(201).json({
+      message: 'Invoice created successfully',
+      invoice: {
+        id: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        status: invoice.status,
+        amount: Number(invoice.amount) / 100,
+        organization: invoice.subscription.organization,
+        createdAt: invoice.createdAt,
+      },
+    });
+  } catch (error) {
+    console.error('Create invoice error:', error);
+    res.status(500).json({ message: 'Failed to create invoice' });
+  }
+});
+
+// Update invoice status (mark as paid, void, etc.)
+router.patch('/invoices/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { status, paidAt } = req.body;
+
+    const invoice = await prisma.invoice.findUnique({ where: { id } });
+    if (!invoice) {
+      return res.status(404).json({ message: 'Invoice not found' });
+    }
+
+    const validStatuses = ['draft', 'open', 'paid', 'void', 'uncollectible'];
+    if (status && !validStatuses.includes(status)) {
+      return res.status(400).json({ message: 'Invalid status' });
+    }
+
+    const updateData: any = {};
+    if (status) {
+      updateData.status = status;
+      if (status === 'paid') {
+        updateData.paidAt = paidAt ? new Date(paidAt) : new Date();
+      }
+    }
+
+    const updated = await prisma.invoice.update({
+      where: { id },
+      data: updateData,
+      include: {
+        subscription: {
+          include: {
+            organization: { select: { id: true, name: true } },
+          },
+        },
+      },
+    });
+
+    res.json({
+      message: 'Invoice updated successfully',
+      invoice: {
+        id: updated.id,
+        invoiceNumber: updated.invoiceNumber,
+        status: updated.status,
+        amount: Number(updated.amount) / 100,
+        paidAt: updated.paidAt,
+        organization: updated.subscription.organization,
+      },
+    });
+  } catch (error) {
+    console.error('Update invoice error:', error);
+    res.status(500).json({ message: 'Failed to update invoice' });
+  }
+});
+
+// Process refund (adjusts credits and marks as refunded)
+router.post('/subscriptions/:id/refund', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { amount, reason, refundCredits } = req.body;
+
+    if (!amount || amount <= 0) {
+      return res.status(400).json({ message: 'Amount must be a positive number' });
+    }
+
+    const subscription = await prisma.subscription.findUnique({
+      where: { id },
+      include: {
+        organization: { select: { id: true, name: true, aiCreditsBalance: true } },
+        package: { select: { name: true, monthlyAiCredits: true } },
+        invoices: {
+          where: { status: 'paid' },
+          orderBy: { paidAt: 'desc' },
+          take: 1,
+        },
+      },
+    });
+
+    if (!subscription) {
+      return res.status(404).json({ message: 'Subscription not found' });
+    }
+
+    const result: any = {
+      subscriptionId: id,
+      organization: subscription.organization.name,
+      refundAmount: amount,
+      reason: reason || 'Customer refund',
+    };
+
+    // If refundCredits is true, deduct credits proportionally
+    if (refundCredits && subscription.package && subscription.package.monthlyAiCredits > 0) {
+      const creditsToDeduct = Math.min(
+        subscription.organization.aiCreditsBalance,
+        Math.round(subscription.package.monthlyAiCredits * (amount / 100)) // Proportional deduction
+      );
+
+      if (creditsToDeduct > 0) {
+        await prisma.$transaction([
+          prisma.organization.update({
+            where: { id: subscription.organization.id },
+            data: {
+              aiCreditsBalance: {
+                decrement: creditsToDeduct,
+              },
+            },
+          }),
+          prisma.aiCreditTransaction.create({
+            data: {
+              organizationId: subscription.organization.id,
+              type: 'refund',
+              credits: -creditsToDeduct,
+              balanceAfter: subscription.organization.aiCreditsBalance - creditsToDeduct,
+              description: `Refund: ${reason || 'Customer refund'} - deducted ${creditsToDeduct} credits`,
+            },
+          }),
+        ]);
+
+        result.creditsDeducted = creditsToDeduct;
+        result.previousCreditsBalance = subscription.organization.aiCreditsBalance;
+        result.newCreditsBalance = subscription.organization.aiCreditsBalance - creditsToDeduct;
+      }
+    }
+
+    // Note: Actual payment refund would be processed through Stripe
+    // This endpoint handles the internal accounting
+    result.note = 'Internal refund processed. Stripe refund should be processed separately if needed.';
+
+    res.json({
+      message: 'Refund processed successfully',
+      refund: result,
+    });
+  } catch (error) {
+    console.error('Process refund error:', error);
+    res.status(500).json({ message: 'Failed to process refund' });
+  }
+});
+
+// Get AI credits transaction history for an organization
+router.get('/organizations/:id/credit-transactions', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { page = '1', limit = '20' } = req.query;
+    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+
+    const organization = await prisma.organization.findUnique({
+      where: { id },
+      select: { id: true, name: true, aiCreditsBalance: true },
+    });
+
+    if (!organization) {
+      return res.status(404).json({ message: 'Organization not found' });
+    }
+
+    const [transactions, total] = await Promise.all([
+      prisma.aiCreditTransaction.findMany({
+        where: { organizationId: id },
+        skip,
+        take: parseInt(limit as string),
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.aiCreditTransaction.count({ where: { organizationId: id } }),
+    ]);
+
+    res.json({
+      organization,
+      transactions: transactions.map(t => ({
+        id: t.id,
+        type: t.type,
+        credits: t.credits,
+        balanceAfter: t.balanceAfter,
+        description: t.description,
+        createdAt: t.createdAt,
+      })),
+      pagination: {
+        total,
+        page: parseInt(page as string),
+        limit: parseInt(limit as string),
+        totalPages: Math.ceil(total / parseInt(limit as string)),
+      },
+    });
+  } catch (error) {
+    console.error('Get credit transactions error:', error);
+    res.status(500).json({ message: 'Failed to get credit transactions' });
+  }
+});
+
 export default router;
