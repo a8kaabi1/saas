@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { PlatformAdminLayout } from './PlatformAdminLayout';
 import { usePlatformAdmin } from '../../context/PlatformAdminContext';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
 interface Ticket {
   id: string;
   subject: string;
@@ -78,13 +80,13 @@ export function PlatformAdminSupport() {
       if (assignedFilter !== 'all') params.append('assignedTo', assignedFilter);
 
       const [ticketsRes, statsRes, adminsRes] = await Promise.all([
-        fetch(`/api/platform-admin/support/tickets?${params}`, {
+        fetch(`${API_URL}/api/platform-admin/support/tickets?${params}`, {
           headers: { Authorization: `Bearer ${token}` },
         }),
-        fetch('/api/platform-admin/support/stats', {
+        fetch(`${API_URL}/api/platform-admin/support/stats`, {
           headers: { Authorization: `Bearer ${token}` },
         }),
-        fetch('/api/platform-admin/support/admins', {
+        fetch(`${API_URL}/api/platform-admin/support/admins`, {
           headers: { Authorization: `Bearer ${token}` },
         }),
       ]);
@@ -110,7 +112,7 @@ export function PlatformAdminSupport() {
 
   const handleAssign = async (ticketId: string, adminId: string | null) => {
     try {
-      await fetch(`/api/platform-admin/support/tickets/${ticketId}/assign`, {
+      await fetch(`${API_URL}/api/platform-admin/support/tickets/${ticketId}/assign`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -126,7 +128,7 @@ export function PlatformAdminSupport() {
 
   const handleStatusChange = async (ticketId: string, status: string) => {
     try {
-      await fetch(`/api/platform-admin/support/tickets/${ticketId}/status`, {
+      await fetch(`${API_URL}/api/platform-admin/support/tickets/${ticketId}/status`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -145,7 +147,7 @@ export function PlatformAdminSupport() {
 
     setSendingReply(true);
     try {
-      await fetch(`/api/platform-admin/support/tickets/${selectedTicket.id}/reply`, {
+      await fetch(`${API_URL}/api/platform-admin/support/tickets/${selectedTicket.id}/reply`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

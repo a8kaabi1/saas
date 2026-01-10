@@ -41,7 +41,7 @@ export function PlatformAdminLayout({ children }: PlatformAdminLayoutProps) {
   return (
     <div className="min-h-screen bg-gray-900">
       {/* Sidebar */}
-      <aside className={`fixed inset-y-0 left-0 z-50 ${sidebarOpen ? 'w-64' : 'w-20'} bg-gray-800 transition-all duration-300`}>
+      <aside className={`fixed inset-y-0 left-0 z-50 ${sidebarOpen ? 'w-64' : 'w-20'} bg-gray-800 transition-all duration-300 flex flex-col`}>
         <div className="flex items-center justify-between h-16 px-4 border-b border-gray-700">
           {sidebarOpen && (
             <div className="flex items-center gap-2">
@@ -63,7 +63,7 @@ export function PlatformAdminLayout({ children }: PlatformAdminLayoutProps) {
           </button>
         </div>
 
-        <nav className="mt-4 px-2">
+        <nav className="mt-4 px-2 flex-1 overflow-y-auto pb-20">
           {navItems.map((item) => {
             const isActive = location.pathname === item.path ||
               (item.path !== '/platform-admin' && location.pathname.startsWith(item.path));

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePlatformAdmin } from '../../context/PlatformAdminContext';
+import { PlatformAdminLayout } from './PlatformAdminLayout';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
@@ -309,32 +310,37 @@ export default function PlatformAdminSecurity() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-      </div>
+      <PlatformAdminLayout>
+        <div className="flex items-center justify-center h-64">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+        </div>
+      </PlatformAdminLayout>
     );
   }
 
   if (error) {
     return (
-      <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700">
-        {error}
-      </div>
+      <PlatformAdminLayout>
+        <div className="bg-red-900/50 border border-red-700 rounded-lg p-4 text-red-300">
+          {error}
+        </div>
+      </PlatformAdminLayout>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Security Settings</h1>
-          <p className="text-gray-600 mt-1">Manage your account security and access controls</p>
+    <PlatformAdminLayout>
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-white">Security Settings</h1>
+            <p className="text-gray-400 mt-1">Manage your account security and access controls</p>
+          </div>
         </div>
-      </div>
 
       {/* Security Overview */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-white rounded-lg border border-gray-200 p-4">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-4">
           <div className="flex items-center gap-3">
             <div className={`p-2 rounded-lg ${overview?.totp?.enabled ? 'bg-green-100' : 'bg-yellow-100'}`}>
               <svg className={`w-5 h-5 ${overview?.totp?.enabled ? 'text-green-600' : 'text-yellow-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -342,7 +348,7 @@ export default function PlatformAdminSecurity() {
               </svg>
             </div>
             <div>
-              <p className="text-sm text-gray-500">2FA Status</p>
+              <p className="text-sm text-gray-400">2FA Status</p>
               <p className={`font-semibold ${overview?.totp?.enabled ? 'text-green-600' : 'text-yellow-600'}`}>
                 {overview?.totp?.enabled ? 'Enabled' : 'Disabled'}
               </p>
@@ -350,23 +356,23 @@ export default function PlatformAdminSecurity() {
           </div>
         </div>
 
-        <div className="bg-white rounded-lg border border-gray-200 p-4">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-4">
           <div className="flex items-center gap-3">
             <div className={`p-2 rounded-lg ${overview?.ipWhitelist?.enabled ? 'bg-blue-100' : 'bg-gray-100'}`}>
-              <svg className={`w-5 h-5 ${overview?.ipWhitelist?.enabled ? 'text-blue-600' : 'text-gray-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className={`w-5 h-5 ${overview?.ipWhitelist?.enabled ? 'text-blue-600' : 'text-gray-400'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
               </svg>
             </div>
             <div>
-              <p className="text-sm text-gray-500">IP Whitelist</p>
-              <p className="font-semibold text-gray-900">
+              <p className="text-sm text-gray-400">IP Whitelist</p>
+              <p className="font-semibold text-white">
                 {overview?.ipWhitelist?.count || 0} IPs
               </p>
             </div>
           </div>
         </div>
 
-        <div className="bg-white rounded-lg border border-gray-200 p-4">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-4">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-lg bg-purple-100">
               <svg className="w-5 h-5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -374,22 +380,22 @@ export default function PlatformAdminSecurity() {
               </svg>
             </div>
             <div>
-              <p className="text-sm text-gray-500">Active Sessions</p>
-              <p className="font-semibold text-gray-900">{overview?.sessions?.active || 0}</p>
+              <p className="text-sm text-gray-400">Active Sessions</p>
+              <p className="font-semibold text-white">{overview?.sessions?.active || 0}</p>
             </div>
           </div>
         </div>
 
-        <div className="bg-white rounded-lg border border-gray-200 p-4">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-4">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-lg bg-gray-100">
-              <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </div>
             <div>
-              <p className="text-sm text-gray-500">Last Login</p>
-              <p className="font-semibold text-gray-900 text-sm">
+              <p className="text-sm text-gray-400">Last Login</p>
+              <p className="font-semibold text-white text-sm">
                 {formatDate(overview?.lastLogin || null)}
               </p>
             </div>
@@ -398,12 +404,12 @@ export default function PlatformAdminSecurity() {
       </div>
 
       {/* Two-Factor Authentication */}
-      <div className="bg-white rounded-lg border border-gray-200">
-        <div className="p-6 border-b border-gray-200">
+      <div className="bg-gray-800 rounded-lg border border-gray-700">
+        <div className="p-6 border-b border-gray-700">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">Two-Factor Authentication (2FA)</h2>
-              <p className="text-sm text-gray-500 mt-1">
+              <h2 className="text-lg font-semibold text-white">Two-Factor Authentication (2FA)</h2>
+              <p className="text-sm text-gray-400 mt-1">
                 Add an extra layer of security to your account using a TOTP authenticator app
               </p>
             </div>
@@ -446,26 +452,26 @@ export default function PlatformAdminSecurity() {
             <div className="space-y-6">
               <div className="flex flex-col md:flex-row gap-8">
                 <div className="flex-shrink-0">
-                  <p className="text-sm font-medium text-gray-700 mb-2">1. Scan this QR code with your authenticator app</p>
+                  <p className="text-sm font-medium text-gray-300 mb-2">1. Scan this QR code with your authenticator app</p>
                   <div className="bg-white p-4 border border-gray-200 rounded-lg inline-block">
                     <img src={totpSetup.qrCode} alt="TOTP QR Code" className="w-48 h-48" />
                   </div>
                 </div>
                 <div className="flex-1">
-                  <p className="text-sm font-medium text-gray-700 mb-2">Or enter this secret manually:</p>
+                  <p className="text-sm font-medium text-gray-300 mb-2">Or enter this secret manually:</p>
                   <code className="block bg-gray-100 px-4 py-2 rounded-lg font-mono text-sm break-all mb-6">
                     {totpSetup.secret}
                   </code>
 
                   <div>
-                    <p className="text-sm font-medium text-gray-700 mb-2">2. Enter the 6-digit code from your app</p>
+                    <p className="text-sm font-medium text-gray-300 mb-2">2. Enter the 6-digit code from your app</p>
                     <div className="flex gap-2">
                       <input
                         type="text"
                         value={totpCode}
                         onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                         placeholder="000000"
-                        className="w-32 px-4 py-2 border border-gray-300 rounded-lg text-center font-mono text-lg tracking-widest"
+                        className="w-32 px-4 py-2 border border-gray-600 bg-gray-700 text-white rounded-lg text-center font-mono text-lg tracking-widest"
                         maxLength={6}
                       />
                       <button
@@ -481,7 +487,7 @@ export default function PlatformAdminSecurity() {
                           setTotpCode('');
                           setTotpError(null);
                         }}
-                        className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                        className="px-4 py-2 border border-gray-600 bg-gray-700 text-white rounded-lg hover:bg-gray-50"
                       >
                         Cancel
                       </button>
@@ -495,7 +501,7 @@ export default function PlatformAdminSecurity() {
           {overview?.totp?.enabled && !showDisable2FA && (
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-gray-400">
                   2FA was enabled on {formatDate(overview.totp?.verifiedAt ?? null)}
                 </p>
               </div>
@@ -519,7 +525,7 @@ export default function PlatformAdminSecurity() {
                   value={disable2FACode}
                   onChange={(e) => setDisable2FACode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="000000"
-                  className="w-32 px-4 py-2 border border-gray-300 rounded-lg text-center font-mono text-lg tracking-widest"
+                  className="w-32 px-4 py-2 border border-gray-600 bg-gray-700 text-white rounded-lg text-center font-mono text-lg tracking-widest"
                   maxLength={6}
                 />
                 <button
@@ -535,7 +541,7 @@ export default function PlatformAdminSecurity() {
                     setDisable2FACode('');
                     setTotpError(null);
                   }}
-                  className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                  className="px-4 py-2 border border-gray-600 bg-gray-700 text-white rounded-lg hover:bg-gray-50"
                 >
                   Cancel
                 </button>
@@ -546,10 +552,10 @@ export default function PlatformAdminSecurity() {
       </div>
 
       {/* IP Whitelist */}
-      <div className="bg-white rounded-lg border border-gray-200">
-        <div className="p-6 border-b border-gray-200">
-          <h2 className="text-lg font-semibold text-gray-900">IP Whitelist</h2>
-          <p className="text-sm text-gray-500 mt-1">
+      <div className="bg-gray-800 rounded-lg border border-gray-700">
+        <div className="p-6 border-b border-gray-700">
+          <h2 className="text-lg font-semibold text-white">IP Whitelist</h2>
+          <p className="text-sm text-gray-400 mt-1">
             Restrict access to specific IP addresses or CIDR ranges. Leave empty to allow all IPs.
           </p>
         </div>
@@ -567,7 +573,7 @@ export default function PlatformAdminSecurity() {
               value={newIp}
               onChange={(e) => setNewIp(e.target.value)}
               placeholder="IP address or CIDR (e.g., 192.168.1.1 or 10.0.0.0/24)"
-              className="flex-1 px-4 py-2 border border-gray-300 rounded-lg"
+              className="flex-1 px-4 py-2 border border-gray-600 bg-gray-700 text-white rounded-lg"
             />
             <button
               onClick={addIpToWhitelist}
@@ -594,7 +600,7 @@ export default function PlatformAdminSecurity() {
               ))}
             </div>
           ) : (
-            <div className="text-center py-8 text-gray-500">
+            <div className="text-center py-8 text-gray-400">
               <svg className="w-12 h-12 mx-auto text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
@@ -606,12 +612,12 @@ export default function PlatformAdminSecurity() {
       </div>
 
       {/* Active Sessions */}
-      <div className="bg-white rounded-lg border border-gray-200">
-        <div className="p-6 border-b border-gray-200">
+      <div className="bg-gray-800 rounded-lg border border-gray-700">
+        <div className="p-6 border-b border-gray-700">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">Active Sessions</h2>
-              <p className="text-sm text-gray-500 mt-1">
+              <h2 className="text-lg font-semibold text-white">Active Sessions</h2>
+              <p className="text-sm text-gray-400 mt-1">
                 View and manage your active login sessions
               </p>
             </div>
@@ -648,13 +654,13 @@ export default function PlatformAdminSecurity() {
                     <div key={session.id} className="flex items-center justify-between px-4 py-3">
                       <div className="flex items-center gap-4">
                         <div className={`p-2 rounded-lg ${session.isCurrent ? 'bg-green-100' : 'bg-gray-100'}`}>
-                          <svg className={`w-5 h-5 ${session.isCurrent ? 'text-green-600' : 'text-gray-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <svg className={`w-5 h-5 ${session.isCurrent ? 'text-green-600' : 'text-gray-400'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                           </svg>
                         </div>
                         <div>
                           <div className="flex items-center gap-2">
-                            <p className="font-medium text-gray-900">
+                            <p className="font-medium text-white">
                               {parseUserAgent(session.userAgent)}
                             </p>
                             {session.isCurrent && (
@@ -663,7 +669,7 @@ export default function PlatformAdminSecurity() {
                               </span>
                             )}
                           </div>
-                          <p className="text-sm text-gray-500">
+                          <p className="text-sm text-gray-400">
                             {session.ipAddress || 'Unknown IP'} &bull; Last active {formatDate(session.lastActiveAt)}
                           </p>
                         </div>
@@ -681,7 +687,7 @@ export default function PlatformAdminSecurity() {
                 </div>
               </div>
             ) : (
-              <div className="text-center py-8 text-gray-500">
+              <div className="text-center py-8 text-gray-400">
                 <p>No active sessions found</p>
               </div>
             )}
@@ -717,6 +723,7 @@ export default function PlatformAdminSecurity() {
           </li>
         </ul>
       </div>
-    </div>
+      </div>
+    </PlatformAdminLayout>
   );
 }

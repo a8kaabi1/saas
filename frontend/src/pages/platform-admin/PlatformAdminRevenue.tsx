@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePlatformAdmin } from '../../context/PlatformAdminContext';
+import { PlatformAdminLayout } from './PlatformAdminLayout';
 
 interface MRRHistory {
   month: string;
@@ -121,34 +122,43 @@ export default function PlatformAdminRevenue() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-      </div>
+      <PlatformAdminLayout>
+        <div className="flex items-center justify-center h-64">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+        </div>
+      </PlatformAdminLayout>
     );
   }
 
   if (error) {
     return (
-      <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700">
-        {error}
-      </div>
+      <PlatformAdminLayout>
+        <div className="bg-red-900/50 border border-red-700 rounded-lg p-4 text-red-300">
+          {error}
+        </div>
+      </PlatformAdminLayout>
     );
   }
 
   if (!data) {
-    return null;
+    return (
+      <PlatformAdminLayout>
+        <div className="text-gray-400">No data available</div>
+      </PlatformAdminLayout>
+    );
   }
 
   const maxMRR = Math.max(...data.mrr.history.map(h => h.mrr), 1);
   const maxChurn = Math.max(...data.churn.history.map(h => h.rate), 5);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Revenue Analytics</h1>
-          <p className="text-gray-600 mt-1">Track MRR, churn, and revenue metrics</p>
-        </div>
+    <PlatformAdminLayout>
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-white">Revenue Analytics</h1>
+            <p className="text-gray-400 mt-1">Track MRR, churn, and revenue metrics</p>
+          </div>
         <button
           onClick={fetchRevenueData}
           className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
@@ -162,11 +172,11 @@ export default function PlatformAdminRevenue() {
 
       {/* Key Metrics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-500">Monthly Recurring Revenue</p>
-              <p className="text-3xl font-bold text-gray-900 mt-1">
+              <p className="text-sm text-gray-400">Monthly Recurring Revenue</p>
+              <p className="text-3xl font-bold text-white mt-1">
                 {formatCurrency(data.mrr.current)}
               </p>
               <div className={`flex items-center gap-1 mt-2 text-sm ${
@@ -186,14 +196,14 @@ export default function PlatformAdminRevenue() {
           </div>
         </div>
 
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-500">Annual Recurring Revenue</p>
-              <p className="text-3xl font-bold text-gray-900 mt-1">
+              <p className="text-sm text-gray-400">Annual Recurring Revenue</p>
+              <p className="text-3xl font-bold text-white mt-1">
                 {formatCurrency(data.arr.current)}
               </p>
-              <p className="text-sm text-gray-500 mt-2">
+              <p className="text-sm text-gray-400 mt-2">
                 Projected: {formatCurrency(data.arr.projected)}
               </p>
             </div>
@@ -205,14 +215,14 @@ export default function PlatformAdminRevenue() {
           </div>
         </div>
 
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-500">Churn Rate (Avg)</p>
-              <p className="text-3xl font-bold text-gray-900 mt-1">
+              <p className="text-sm text-gray-400">Churn Rate (Avg)</p>
+              <p className="text-3xl font-bold text-white mt-1">
                 {data.churn.currentRate.toFixed(1)}%
               </p>
-              <p className="text-sm text-gray-500 mt-2">
+              <p className="text-sm text-gray-400 mt-2">
                 {data.metrics.activeSubscriptions} active subs
               </p>
             </div>
@@ -228,14 +238,14 @@ export default function PlatformAdminRevenue() {
           </div>
         </div>
 
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-500">Estimated LTV</p>
-              <p className="text-3xl font-bold text-gray-900 mt-1">
+              <p className="text-sm text-gray-400">Estimated LTV</p>
+              <p className="text-3xl font-bold text-white mt-1">
                 {formatCurrency(data.metrics.estimatedLTV)}
               </p>
-              <p className="text-sm text-gray-500 mt-2">
+              <p className="text-sm text-gray-400 mt-2">
                 {data.metrics.avgCustomerLifetimeMonths} mo avg lifetime
               </p>
             </div>
@@ -249,8 +259,8 @@ export default function PlatformAdminRevenue() {
       </div>
 
       {/* MRR Chart */}
-      <div className="bg-white rounded-lg border border-gray-200 p-6">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">MRR Trend (Last 12 Months)</h2>
+      <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
+        <h2 className="text-lg font-semibold text-white mb-4">MRR Trend (Last 12 Months)</h2>
         <div className="h-64 flex items-end gap-2">
           {data.mrr.history.map((h, index) => (
             <div key={h.month} className="flex-1 flex flex-col items-center">
@@ -265,7 +275,7 @@ export default function PlatformAdminRevenue() {
                   {formatCurrency(h.mrr)} ({h.subscriptions} subs)
                 </div>
               </div>
-              <span className="text-xs text-gray-500 mt-2 rotate-45 origin-top-left">
+              <span className="text-xs text-gray-400 mt-2 rotate-45 origin-top-left">
                 {formatMonthLabel(h.month)}
               </span>
             </div>
@@ -275,8 +285,8 @@ export default function PlatformAdminRevenue() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Revenue by Package */}
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Revenue by Package</h2>
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
+          <h2 className="text-lg font-semibold text-white mb-4">Revenue by Package</h2>
           {data.revenueByPackage.length > 0 ? (
             <div className="space-y-4">
               {data.revenueByPackage.sort((a, b) => b.mrr - a.mrr).map((pkg) => {
@@ -284,10 +294,10 @@ export default function PlatformAdminRevenue() {
                 return (
                   <div key={pkg.packageId} className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="font-medium text-gray-900">{pkg.name}</span>
+                      <span className="font-medium text-white">{pkg.name}</span>
                       <div className="text-right">
-                        <span className="font-semibold text-gray-900">{formatCurrency(pkg.mrr)}</span>
-                        <span className="text-gray-500 text-sm ml-2">({pkg.count} subs)</span>
+                        <span className="font-semibold text-white">{formatCurrency(pkg.mrr)}</span>
+                        <span className="text-gray-400 text-sm ml-2">({pkg.count} subs)</span>
                       </div>
                     </div>
                     <div className="w-full bg-gray-100 rounded-full h-2.5">
@@ -296,13 +306,13 @@ export default function PlatformAdminRevenue() {
                         style={{ width: `${percentage}%` }}
                       />
                     </div>
-                    <p className="text-xs text-gray-500 text-right">{percentage.toFixed(1)}% of MRR</p>
+                    <p className="text-xs text-gray-400 text-right">{percentage.toFixed(1)}% of MRR</p>
                   </div>
                 );
               })}
             </div>
           ) : (
-            <div className="text-center py-8 text-gray-500">
+            <div className="text-center py-8 text-gray-400">
               <svg className="w-12 h-12 mx-auto text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
               </svg>
@@ -312,8 +322,8 @@ export default function PlatformAdminRevenue() {
         </div>
 
         {/* Churn Rate Chart */}
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Churn Rate (Last 6 Months)</h2>
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
+          <h2 className="text-lg font-semibold text-white mb-4">Churn Rate (Last 6 Months)</h2>
           <div className="h-48 flex items-end gap-4">
             {data.churn.history.map((c) => (
               <div key={c.month} className="flex-1 flex flex-col items-center">
@@ -332,7 +342,7 @@ export default function PlatformAdminRevenue() {
                     {c.rate.toFixed(1)}% ({c.churned} of {c.total})
                   </div>
                 </div>
-                <span className="text-xs text-gray-500 mt-2">
+                <span className="text-xs text-gray-400 mt-2">
                   {formatMonthLabel(c.month)}
                 </span>
               </div>
@@ -342,16 +352,16 @@ export default function PlatformAdminRevenue() {
       </div>
 
       {/* Growth Projections */}
-      <div className="bg-white rounded-lg border border-gray-200 p-6">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">Growth Projections (Next 6 Months)</h2>
+      <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
+        <h2 className="text-lg font-semibold text-white mb-4">Growth Projections (Next 6 Months)</h2>
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
               <tr className="border-b border-gray-200">
-                <th className="text-left py-3 px-4 font-medium text-gray-600">Month</th>
-                <th className="text-right py-3 px-4 font-medium text-gray-600">Projected MRR</th>
-                <th className="text-right py-3 px-4 font-medium text-gray-600">Projected ARR</th>
-                <th className="text-right py-3 px-4 font-medium text-gray-600">Growth</th>
+                <th className="text-left py-3 px-4 font-medium text-gray-400">Month</th>
+                <th className="text-right py-3 px-4 font-medium text-gray-400">Projected MRR</th>
+                <th className="text-right py-3 px-4 font-medium text-gray-400">Projected ARR</th>
+                <th className="text-right py-3 px-4 font-medium text-gray-400">Growth</th>
               </tr>
             </thead>
             <tbody>
@@ -360,13 +370,13 @@ export default function PlatformAdminRevenue() {
                 const growth = ((p.projectedMRR - prevMRR) / prevMRR) * 100;
                 return (
                   <tr key={p.month} className="border-b border-gray-100 hover:bg-gray-50">
-                    <td className="py-3 px-4 font-medium text-gray-900">
+                    <td className="py-3 px-4 font-medium text-white">
                       {formatMonthLabel(p.month)}
                     </td>
-                    <td className="py-3 px-4 text-right text-gray-900">
+                    <td className="py-3 px-4 text-right text-white">
                       {formatCurrency(p.projectedMRR)}
                     </td>
-                    <td className="py-3 px-4 text-right text-gray-900">
+                    <td className="py-3 px-4 text-right text-white">
                       {formatCurrency(p.projectedARR)}
                     </td>
                     <td className="py-3 px-4 text-right">
@@ -382,36 +392,37 @@ export default function PlatformAdminRevenue() {
 
       {/* Additional Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
-          <p className="text-sm text-gray-500">Avg MRR per Customer</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
+          <p className="text-sm text-gray-400">Avg MRR per Customer</p>
+          <p className="text-2xl font-bold text-white mt-1">
             {formatCurrency(data.metrics.avgMRRPerCustomer)}
           </p>
         </div>
 
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
-          <p className="text-sm text-gray-500">Trial Conversion Rate</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
+          <p className="text-sm text-gray-400">Trial Conversion Rate</p>
+          <p className="text-2xl font-bold text-white mt-1">
             {data.metrics.trialConversionRate.toFixed(1)}%
           </p>
         </div>
 
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
-          <p className="text-sm text-gray-500">Monthly Invoices</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
+          <p className="text-sm text-gray-400">Monthly Invoices</p>
+          <p className="text-2xl font-bold text-white mt-1">
             {formatCurrency(data.invoices.monthlyTotal)}
           </p>
-          <p className="text-sm text-gray-500">{data.invoices.monthlyCount} invoices</p>
+          <p className="text-sm text-gray-400">{data.invoices.monthlyCount} invoices</p>
         </div>
 
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
-          <p className="text-sm text-gray-500">Yearly Revenue</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
+          <p className="text-sm text-gray-400">Yearly Revenue</p>
+          <p className="text-2xl font-bold text-white mt-1">
             {formatCurrency(data.invoices.yearlyTotal)}
           </p>
-          <p className="text-sm text-gray-500">{data.invoices.yearlyCount} invoices</p>
+          <p className="text-sm text-gray-400">{data.invoices.yearlyCount} invoices</p>
         </div>
       </div>
-    </div>
+      </div>
+    </PlatformAdminLayout>
   );
 }

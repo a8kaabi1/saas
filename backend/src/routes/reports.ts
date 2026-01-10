@@ -8,6 +8,61 @@ const router = Router();
 // All routes require authentication
 router.use(authenticate);
 
+// POST /api/reports/audit/:id - Generate a report
+router.post('/audit/:id', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { type } = req.body; // 'full', 'executive', 'gap_analysis', 'remediation'
+    const organizationId = req.user!.organizationId;
+
+    // Validate report type
+    const validTypes = ['full', 'executive', 'gap_analysis', 'remediation'];
+    if (!validTypes.includes(type)) {
+      res.status(400).json({ error: 'Invalid report type' });
+      return;
+    }
+
+    // Verify audit exists and belongs to user's organization
+    const audit = await prisma.audit.findFirst({
+      where: { id, organizationId },
+      include: {
+        organization: true,
+        aiSystems: { include: { aiSystem: true } },
+        frameworks: { include: { framework: true } },
+        responses: true,
+      },
+    });
+
+    if (!audit) {
+      res.status(404).json({ error: 'Audit not found' });
+      return;
+    }
+
+    // Build download URL based on report type
+    let downloadUrl = `/api/reports/audit/${id}`;
+    if (type === 'executive') {
+      downloadUrl = `/api/reports/executive-summary/${id}`;
+    } else if (type === 'gap_analysis') {
+      downloadUrl = `/api/reports/audit/${id}?type=gap_analysis`;
+    } else if (type === 'remediation') {
+      downloadUrl = `/api/reports/audit/${id}?type=remediation`;
+    }
+
+    // Return success - the actual PDF generation happens on GET/download
+    res.json({
+      success: true,
+      message: 'Report generation initiated',
+      auditId: id,
+      reportType: type,
+      downloadUrl,
+    });
+
+  } catch (error) {
+    console.error('Report generation error:', error);
+    res.status(500).json({ error: 'Failed to generate report' });
+  }
+});
+
 // GET /api/reports/audit/:id - Download audit report as PDF
 router.get('/audit/:id', async (req: Request, res: Response): Promise<void> => {
   try {
