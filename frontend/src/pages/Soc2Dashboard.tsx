@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../components/Layout';
+import { useAuth } from '../context/AuthContext';
 import { api } from '../utils/api';
 import {
   Shield,
@@ -12,7 +13,6 @@ import {
   FileText,
   Plus,
   RefreshCw,
-  Filter,
   Search,
   ChevronRight,
   BarChart3,
@@ -21,7 +21,6 @@ import {
   Lock,
   Database,
   Eye,
-  Settings,
   Download
 } from 'lucide-react';
 
@@ -104,6 +103,7 @@ const TEST_RESULT_COLORS: Record<string, string> = {
 };
 
 export function Soc2Dashboard() {
+  const { token } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -124,7 +124,7 @@ export function Soc2Dashboard() {
 
   const fetchDashboardData = async () => {
     try {
-      const response = await api.get('/soc2/dashboard');
+      const response = await api.get('/api/soc2/dashboard', token || '');
       setMetrics(response.data.metrics);
       setUpcomingTests(response.data.upcomingTests || []);
       setRecentActivity(response.data.recentActivity || []);
@@ -142,7 +142,7 @@ export function Soc2Dashboard() {
       if (selectedStatus !== 'all') params.append('status', selectedStatus);
       if (searchQuery) params.append('search', searchQuery);
 
-      const response = await api.get(`/soc2/controls?${params.toString()}`);
+      const response = await api.get(`/api/soc2/controls?${params.toString()}`, token || '');
       setControls(response.data);
     } catch (error) {
       console.error('Error fetching controls:', error);
@@ -152,7 +152,7 @@ export function Soc2Dashboard() {
   const refreshMetrics = async () => {
     setRefreshing(true);
     try {
-      await api.post('/soc2/dashboard/refresh');
+      await api.post('/api/soc2/dashboard/refresh', {}, token || '');
       await fetchDashboardData();
     } catch (error) {
       console.error('Error refreshing metrics:', error);
@@ -164,7 +164,7 @@ export function Soc2Dashboard() {
   const seedControls = async () => {
     setSeeding(true);
     try {
-      await api.post('/soc2/controls/seed');
+      await api.post('/api/soc2/controls/seed', {}, token || '');
       await fetchControls();
       await fetchDashboardData();
     } catch (error: any) {
@@ -621,6 +621,7 @@ export function Soc2Dashboard() {
 
 // Gap Analysis Section Component
 function GapAnalysisSection() {
+  const { token } = useAuth();
   const [gaps, setGaps] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('open');
@@ -636,7 +637,7 @@ function GapAnalysisSection() {
       if (statusFilter !== 'all') params.append('status', statusFilter);
       if (severityFilter !== 'all') params.append('severity', severityFilter);
 
-      const response = await api.get(`/soc2/gaps?${params.toString()}`);
+      const response = await api.get(`/api/soc2/gaps?${params.toString()}`, token || '');
       setGaps(response.data);
     } catch (error) {
       console.error('Error fetching gaps:', error);
@@ -752,6 +753,7 @@ function GapAnalysisSection() {
 
 // Reports Section Component
 function ReportsSection() {
+  const { token } = useAuth();
   const [report, setReport] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -761,7 +763,7 @@ function ReportsSection() {
 
   const fetchReport = async () => {
     try {
-      const response = await api.get('/soc2/reports/summary');
+      const response = await api.get('/api/soc2/reports/summary', token || '');
       setReport(response.data);
     } catch (error) {
       console.error('Error fetching report:', error);

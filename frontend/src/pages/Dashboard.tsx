@@ -339,6 +339,7 @@ export function Dashboard() {
                 <Link to="/vendors" className="text-sm font-medium text-gray-600 hover:text-gray-900">Vendors</Link>
                 <Link to="/remediation" className="text-sm font-medium text-gray-600 hover:text-gray-900">Remediation</Link>
                 <Link to="/soc2" className="text-sm font-medium text-gray-600 hover:text-gray-900">SOC 2</Link>
+                <Link to="/gdpr" className="text-sm font-medium text-gray-600 hover:text-gray-900">GDPR</Link>
                 <Link to="/reports" className="text-sm font-medium text-gray-600 hover:text-gray-900">Reports</Link>
 
                 {/* Settings Dropdown */}
@@ -479,6 +480,20 @@ export function Dashboard() {
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Remediation
+              </Link>
+              <Link
+                to="/soc2"
+                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                SOC 2
+              </Link>
+              <Link
+                to="/gdpr"
+                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                GDPR
               </Link>
               <Link
                 to="/reports"

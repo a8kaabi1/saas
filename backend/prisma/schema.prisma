@@ -1900,3 +1900,297 @@ model Soc2DashboardMetrics {
 
   @@map("soc2_dashboard_metrics")
 }
+
+// ============================================================
+// GDPR Data Mapping & Compliance (Feature 339)
+// ============================================================
+
+enum GdprLawfulBasis {
+  consent
+  contract
+  legal_obligation
+  vital_interests
+  public_task
+  legitimate_interests
+}
+
+enum GdprDataCategory {
+  personal_data
+  special_category
+  criminal_data
+}
+
+enum DsarStatus {
+  pending
+  identity_verification
+  in_progress
+  extended
+  completed
+  rejected
+}
+
+enum DsarType {
+  access
+  rectification
+  erasure
+  portability
+  restriction
+  objection
+}
+
+// Personal Data Inventory - Records of Processing Activities (ROPA)
+model GdprDataInventory {
+  id                   String             @id @default(uuid())
+  organizationId       String             @map("organization_id")
+  name                 String
+  description          String?
+  dataCategory         GdprDataCategory   @map("data_category")
+  dataSubjects         String[]           @map("data_subjects") // Categories of data subjects
+  dataElements         Json               @default("[]") @map("data_elements") // Specific data fields
+  lawfulBasis          GdprLawfulBasis    @map("lawful_basis")
+  lawfulBasisDetails   String?            @map("lawful_basis_details")
+  purpose              String
+  processingActivities Json               @default("[]") @map("processing_activities")
+  retentionPeriod      String?            @map("retention_period")
+  retentionJustification String?          @map("retention_justification")
+  sourceOfData         String?            @map("source_of_data")
+  automatedDecision    Boolean            @default(false) @map("automated_decision")
+  automatedDecisionDetails String?        @map("automated_decision_details")
+  securityMeasures     Json               @default("[]") @map("security_measures")
+  isThirdPartyShared   Boolean            @default(false) @map("is_third_party_shared")
+  thirdParties         Json               @default("[]") @map("third_parties") // Third party recipients
+  aiSystemId           String?            @map("ai_system_id") // Link to AI system if applicable
+  departmentOwner      String?            @map("department_owner")
+  dataOwnerId          String?            @map("data_owner_id")
+  dpoReviewed          Boolean            @default(false) @map("dpo_reviewed")
+  dpoReviewedAt        DateTime?          @map("dpo_reviewed_at")
+  lastAuditedAt        DateTime?          @map("last_audited_at")
+  status               String             @default("active") // active, inactive, archived
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+
+  dataFlows            GdprDataFlow[]
+  transfers            GdprCrossBorderTransfer[]
+  consents             GdprConsent[]
+
+  @@index([organizationId, dataCategory])
+  @@index([organizationId, status])
+  @@map("gdpr_data_inventory")
+}
+
+// Data Flow Tracking - Where data moves
+model GdprDataFlow {
+  id                String          @id @default(uuid())
+  dataInventoryId   String          @map("data_inventory_id")
+  name              String
+  description       String?
+  sourceSystem      String          @map("source_system")
+  destinationSystem String          @map("destination_system")
+  flowType          String          @map("flow_type") // collection, processing, storage, transfer, deletion
+  dataElements      Json            @default("[]") @map("data_elements") // Specific data in this flow
+  frequency         String?         // real-time, daily, weekly, etc.
+  encryptionInTransit Boolean       @default(false) @map("encryption_in_transit")
+  encryptionAtRest  Boolean         @default(false) @map("encryption_at_rest")
+  accessControls    Json            @default("[]") @map("access_controls")
+  automationLevel   String?         @map("automation_level") // automated, semi-automated, manual
+  riskAssessment    String?         @map("risk_assessment") // high, medium, low
+  isActive          Boolean         @default(true) @map("is_active")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  dataInventory     GdprDataInventory @relation(fields: [dataInventoryId], references: [id], onDelete: Cascade)
+
+  @@index([dataInventoryId])
+  @@map("gdpr_data_flows")
+}
+
+// Cross-Border Transfer Documentation
+model GdprCrossBorderTransfer {
+  id                  String          @id @default(uuid())
+  dataInventoryId     String          @map("data_inventory_id")
+  recipientName       String          @map("recipient_name")
+  recipientCountry    String          @map("recipient_country")
+  recipientType       String          @map("recipient_type") // controller, processor, sub-processor
+  transferMechanism   String          @map("transfer_mechanism") // adequacy, SCCs, BCRs, consent, derogation
+  transferJustification String?       @map("transfer_justification")
+  safeguardsDescription String?       @map("safeguards_description")
+  sccVersion          String?         @map("scc_version") // Standard Contractual Clauses version
+  sccSignedAt         DateTime?       @map("scc_signed_at")
+  tiaCompleted        Boolean         @default(false) @map("tia_completed") // Transfer Impact Assessment
+  tiaCompletedAt      DateTime?       @map("tia_completed_at")
+  tiaDocumentKey      String?         @map("tia_document_key")
+  supplementaryMeasures Json          @default("[]") @map("supplementary_measures")
+  validFrom           DateTime        @map("valid_from")
+  validUntil          DateTime?       @map("valid_until")
+  status              String          @default("active") // active, pending_review, expired, terminated
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+
+  dataInventory       GdprDataInventory @relation(fields: [dataInventoryId], references: [id], onDelete: Cascade)
+
+  @@index([dataInventoryId])
+  @@index([recipientCountry])
+  @@map("gdpr_cross_border_transfers")
+}
+
+// Consent Management
+model GdprConsent {
+  id                String          @id @default(uuid())
+  organizationId    String          @map("organization_id")
+  dataInventoryId   String?         @map("data_inventory_id")
+  name              String
+  description       String?
+  purpose           String
+  dataCategories    Json            @default("[]") @map("data_categories")
+  consentText       String          @map("consent_text")
+  version           String
+  isActive          Boolean         @default(true) @map("is_active")
+  requiresOptIn     Boolean         @default(true) @map("requires_opt_in")
+  allowWithdrawal   Boolean         @default(true) @map("allow_withdrawal")
+  retentionPeriod   String?         @map("retention_period")
+  totalGiven        Int             @default(0) @map("total_given")
+  totalWithdrawn    Int             @default(0) @map("total_withdrawn")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  dataInventory     GdprDataInventory? @relation(fields: [dataInventoryId], references: [id])
+  records           GdprConsentRecord[]
+
+  @@index([organizationId, isActive])
+  @@map("gdpr_consents")
+}
+
+// Consent Records - Individual consent instances
+model GdprConsentRecord {
+  id              String    @id @default(uuid())
+  consentId       String    @map("consent_id")
+  dataSubjectId   String    @map("data_subject_id") // External identifier
+  dataSubjectEmail String?  @map("data_subject_email")
+  givenAt         DateTime  @map("given_at")
+  withdrawnAt     DateTime? @map("withdrawn_at")
+  ipAddress       String?   @map("ip_address")
+  userAgent       String?   @map("user_agent")
+  proofMethod     String    @map("proof_method") // double_opt_in, checkbox, signed_form
+  proofDocumentKey String?  @map("proof_document_key")
+  metadata        Json      @default("{}")
+
+  consent         GdprConsent @relation(fields: [consentId], references: [id], onDelete: Cascade)
+
+  @@index([consentId, givenAt])
+  @@index([dataSubjectId])
+  @@map("gdpr_consent_records")
+}
+
+// Data Subject Access Request (DSAR) Automation
+model GdprDsar {
+  id                  String      @id @default(uuid())
+  organizationId      String      @map("organization_id")
+  referenceNumber     String      @unique @map("reference_number")
+  requestType         DsarType    @map("request_type")
+  status              DsarStatus  @default(pending)
+  dataSubjectName     String      @map("data_subject_name")
+  dataSubjectEmail    String      @map("data_subject_email")
+  dataSubjectId       String?     @map("data_subject_id") // Internal ID if applicable
+  requestDetails      String      @map("request_details")
+  identityVerified    Boolean     @default(false) @map("identity_verified")
+  identityVerifiedAt  DateTime?   @map("identity_verified_at")
+  verificationMethod  String?     @map("verification_method")
+  receivedAt          DateTime    @map("received_at")
+  deadlineAt          DateTime    @map("deadline_at") // 30 days from receipt (or extension)
+  extendedDeadlineAt  DateTime?   @map("extended_deadline_at") // If extended, 60 days max
+  extensionReason     String?     @map("extension_reason")
+  completedAt         DateTime?   @map("completed_at")
+  responseMethod      String?     @map("response_method") // email, portal, physical
+  responseSummary     String?     @map("response_summary")
+  responseDocumentKey String?     @map("response_document_key")
+  rejectionReason     String?     @map("rejection_reason")
+  assignedToId        String?     @map("assigned_to_id")
+  dataInventoryIds    Json        @default("[]") @map("data_inventory_ids") // Related data inventories
+  slaStatus           String      @default("on_track") @map("sla_status") // on_track, at_risk, overdue
+  slaDaysRemaining    Int         @map("sla_days_remaining")
+  notes               Json        @default("[]")
+  createdAt           DateTime    @default(now()) @map("created_at")
+  updatedAt           DateTime    @updatedAt @map("updated_at")
+
+  activities          GdprDsarActivity[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, slaStatus])
+  @@index([deadlineAt])
+  @@map("gdpr_dsars")
+}
+
+// DSAR Activity Log
+model GdprDsarActivity {
+  id          String   @id @default(uuid())
+  dsarId      String   @map("dsar_id")
+  activityType String  @map("activity_type") // status_change, note_added, document_uploaded, extension_requested
+  description String
+  performedById String? @map("performed_by_id")
+  metadata    Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  dsar        GdprDsar @relation(fields: [dsarId], references: [id], onDelete: Cascade)
+
+  @@index([dsarId, createdAt])
+  @@map("gdpr_dsar_activities")
+}
+
+// Data Processor Registry
+model GdprDataProcessor {
+  id                    String   @id @default(uuid())
+  organizationId        String   @map("organization_id")
+  name                  String
+  legalName             String?  @map("legal_name")
+  registrationNumber    String?  @map("registration_number")
+  country               String
+  address               String?
+  contactName           String?  @map("contact_name")
+  contactEmail          String   @map("contact_email")
+  contactPhone          String?  @map("contact_phone")
+  dpoName               String?  @map("dpo_name")
+  dpoEmail              String?  @map("dpo_email")
+  serviceDescription    String   @map("service_description")
+  dataCategories        Json     @default("[]") @map("data_categories") // What data they process
+  processingPurposes    Json     @default("[]") @map("processing_purposes")
+  subProcessors         Json     @default("[]") @map("sub_processors") // List of sub-processors
+  dpaSignedAt           DateTime? @map("dpa_signed_at") // Data Processing Agreement
+  dpaExpiresAt          DateTime? @map("dpa_expires_at")
+  dpaDocumentKey        String?  @map("dpa_document_key")
+  securityCertifications Json    @default("[]") @map("security_certifications") // ISO 27001, SOC 2, etc.
+  lastAuditedAt         DateTime? @map("last_audited_at")
+  auditFrequency        String?  @map("audit_frequency") // annual, semi-annual, quarterly
+  riskRating            String   @default("medium") @map("risk_rating") // high, medium, low
+  status                String   @default("active") // active, inactive, terminated
+  terminationDate       DateTime? @map("termination_date")
+  dataDeletionConfirmed Boolean  @default(false) @map("data_deletion_confirmed")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@index([organizationId, status])
+  @@index([organizationId, riskRating])
+  @@map("gdpr_data_processors")
+}
+
+// GDPR Dashboard Metrics (aggregated for performance)
+model GdprDashboardMetrics {
+  id                      String   @id @default(uuid())
+  organizationId          String   @unique @map("organization_id")
+  totalDataInventories    Int      @default(0) @map("total_data_inventories")
+  activeDataInventories   Int      @default(0) @map("active_data_inventories")
+  totalDataFlows          Int      @default(0) @map("total_data_flows")
+  crossBorderTransfers    Int      @default(0) @map("cross_border_transfers")
+  activeConsents          Int      @default(0) @map("active_consents")
+  totalConsentRecords     Int      @default(0) @map("total_consent_records")
+  openDsars               Int      @default(0) @map("open_dsars")
+  overdueDsars            Int      @default(0) @map("overdue_dsars")
+  completedDsars30d       Int      @default(0) @map("completed_dsars_30d")
+  averageDsarResolutionDays Float  @default(0) @map("average_dsar_resolution_days")
+  activeProcessors        Int      @default(0) @map("active_processors")
+  processorsDpaExpiring30d Int     @default(0) @map("processors_dpa_expiring_30d")
+  dataByLawfulBasis       Json     @default("{}") @map("data_by_lawful_basis")
+  dsarsByType             Json     @default("{}") @map("dsars_by_type")
+  lastUpdatedAt           DateTime @default(now()) @map("last_updated_at")
+
+  @@map("gdpr_dashboard_metrics")
+}

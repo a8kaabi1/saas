@@ -68,6 +68,7 @@ import { PlatformAdminAdmins } from './pages/platform-admin/PlatformAdminAdmins'
 import { PlatformAdminCollaboration } from './pages/platform-admin/PlatformAdminCollaboration';
 import { Soc2Dashboard } from './pages/Soc2Dashboard';
 import { Soc2ControlDetail } from './pages/Soc2ControlDetail';
+import { GdprDashboard } from './pages/GdprDashboard';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -376,6 +377,13 @@ function App() {
           <Route path="/soc2/controls/:id" element={
             <ProtectedRoute>
               <Soc2ControlDetail />
+            </ProtectedRoute>
+          } />
+
+          {/* GDPR Compliance Routes */}
+          <Route path="/gdpr" element={
+            <ProtectedRoute>
+              <GdprDashboard />
             </ProtectedRoute>
           } />
 

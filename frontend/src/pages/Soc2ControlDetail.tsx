@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Layout } from '../components/Layout';
+import { useAuth } from '../context/AuthContext';
 import { api } from '../utils/api';
 import {
   Shield,
@@ -11,8 +12,6 @@ import {
   Clock,
   FileText,
   Plus,
-  Edit,
-  Trash2,
   RefreshCw,
   Upload,
   Play,
@@ -105,6 +104,7 @@ const STATUS_BADGES: Record<string, { label: string; color: string }> = {
 };
 
 export function Soc2ControlDetail() {
+  const { token } = useAuth();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [control, setControl] = useState<Control | null>(null);
@@ -113,7 +113,6 @@ export function Soc2ControlDetail() {
   const [showTestModal, setShowTestModal] = useState(false);
   const [showEvidenceModal, setShowEvidenceModal] = useState(false);
   const [showGapModal, setShowGapModal] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (id) {
@@ -123,7 +122,7 @@ export function Soc2ControlDetail() {
 
   const fetchControl = async () => {
     try {
-      const response = await api.get(`/soc2/controls/${id}`);
+      const response = await api.get(`/api/soc2/controls/${id}`, token || '');
       setControl(response.data);
     } catch (error) {
       console.error('Error fetching control:', error);
@@ -134,7 +133,7 @@ export function Soc2ControlDetail() {
 
   const handleStatusUpdate = async (newStatus: string) => {
     try {
-      await api.put(`/soc2/controls/${id}`, { status: newStatus });
+      await api.put(`/api/soc2/controls/${id}`, { status: newStatus }, token || '');
       await fetchControl();
     } catch (error) {
       console.error('Error updating status:', error);
@@ -676,6 +675,7 @@ export function Soc2ControlDetail() {
 
 // Test Modal Component
 function TestModal({ controlId, onClose, onSuccess }: { controlId: string; onClose: () => void; onSuccess: () => void }) {
+  const { token } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     testName: '',
@@ -693,12 +693,12 @@ function TestModal({ controlId, onClose, onSuccess }: { controlId: string; onClo
     e.preventDefault();
     setSubmitting(true);
     try {
-      await api.post(`/soc2/controls/${controlId}/tests`, {
+      await api.post(`/api/soc2/controls/${controlId}/tests`, {
         ...formData,
         sampleSize: formData.sampleSize ? parseInt(formData.sampleSize) : null,
         populationSize: formData.populationSize ? parseInt(formData.populationSize) : null,
         exceptionCount: parseInt(formData.exceptionCount) || 0
-      });
+      }, token || '');
       onSuccess();
     } catch (error) {
       console.error('Error creating test:', error);
@@ -828,6 +828,7 @@ function TestModal({ controlId, onClose, onSuccess }: { controlId: string; onClo
 
 // Evidence Modal Component
 function EvidenceModal({ controlId, onClose, onSuccess }: { controlId: string; onClose: () => void; onSuccess: () => void }) {
+  const { token } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     title: '',
@@ -841,7 +842,7 @@ function EvidenceModal({ controlId, onClose, onSuccess }: { controlId: string; o
     e.preventDefault();
     setSubmitting(true);
     try {
-      await api.post(`/soc2/controls/${controlId}/evidence`, formData);
+      await api.post(`/api/soc2/controls/${controlId}/evidence`, formData, token || '');
       onSuccess();
     } catch (error) {
       console.error('Error creating evidence:', error);
@@ -942,6 +943,7 @@ function EvidenceModal({ controlId, onClose, onSuccess }: { controlId: string; o
 
 // Gap Modal Component
 function GapModal({ controlId, onClose, onSuccess }: { controlId: string; onClose: () => void; onSuccess: () => void }) {
+  const { token } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     title: '',
@@ -956,11 +958,11 @@ function GapModal({ controlId, onClose, onSuccess }: { controlId: string; onClos
     e.preventDefault();
     setSubmitting(true);
     try {
-      await api.post('/soc2/gaps', {
+      await api.post('/api/soc2/gaps', {
         soc2ControlId: controlId,
         ...formData,
         dueDate: formData.dueDate || null
-      });
+      }, token || '');
       onSuccess();
     } catch (error) {
       console.error('Error creating gap:', error);
