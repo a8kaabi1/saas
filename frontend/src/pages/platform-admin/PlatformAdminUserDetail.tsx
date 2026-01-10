@@ -11,6 +11,7 @@ interface UserDetail {
   fullName: string;
   role: string;
   emailVerified: boolean;
+  isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
   organization: {
@@ -270,9 +271,9 @@ export function PlatformAdminUserDetail() {
                     {user.role.replace('_', ' ')}
                   </span>
                   <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                    user.emailVerified ? 'bg-green-900/50 text-green-400' : 'bg-red-900/50 text-red-400'
+                    user.isActive ? 'bg-green-900/50 text-green-400' : 'bg-red-900/50 text-red-400'
                   }`}>
-                    {user.emailVerified ? 'Active' : 'Disabled'}
+                    {user.isActive ? 'Active' : 'Disabled'}
                   </span>
                 </div>
               </div>
@@ -291,12 +292,12 @@ export function PlatformAdminUserDetail() {
             <button
               onClick={handleToggleStatus}
               className={`px-4 py-2 rounded-lg flex items-center gap-2 ${
-                user.emailVerified
+                user.isActive
                   ? 'bg-red-600 hover:bg-red-700 text-white'
                   : 'bg-green-600 hover:bg-green-700 text-white'
               }`}
             >
-              {user.emailVerified ? (
+              {user.isActive ? (
                 <>
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
@@ -380,9 +381,9 @@ export function PlatformAdminUserDetail() {
                   <div className="flex justify-between py-2 border-b border-gray-700">
                     <span className="text-gray-400">Status</span>
                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                      user.emailVerified ? 'bg-green-900/50 text-green-400' : 'bg-red-900/50 text-red-400'
+                      user.isActive ? 'bg-green-900/50 text-green-400' : 'bg-red-900/50 text-red-400'
                     }`}>
-                      {user.emailVerified ? 'Active' : 'Disabled'}
+                      {user.isActive ? 'Active' : 'Disabled'}
                     </span>
                   </div>
                   <div className="flex justify-between py-2 border-b border-gray-700">

@@ -78,6 +78,7 @@ model User {
   lastLoginAt           DateTime? @map("last_login_at")
   notificationPreferences Json?   @default("{}") @map("notification_preferences")
   onboardingCompleted   Boolean   @default(false) @map("onboarding_completed")
+  isActive              Boolean   @default(true) @map("is_active")
   createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt             DateTime  @updatedAt @map("updated_at")
 

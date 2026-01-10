@@ -10,6 +10,7 @@ interface User {
   fullName: string;
   role: string;
   emailVerified: boolean;
+  isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
   organization: {
@@ -185,9 +186,9 @@ export function PlatformAdminUsers() {
                       </td>
                       <td className="px-4 py-3">
                         <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                          user.emailVerified ? 'bg-green-900/50 text-green-400' : 'bg-red-900/50 text-red-400'
+                          user.isActive ? 'bg-green-900/50 text-green-400' : 'bg-red-900/50 text-red-400'
                         }`}>
-                          {user.emailVerified ? 'Active' : 'Disabled'}
+                          {user.isActive ? 'Active' : 'Disabled'}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-gray-400 text-sm">
@@ -212,11 +213,11 @@ export function PlatformAdminUsers() {
                           <button
                             onClick={() => handleToggleStatus(user)}
                             className={`p-1.5 hover:bg-gray-700 rounded-lg ${
-                              user.emailVerified ? 'text-gray-400 hover:text-red-400' : 'text-gray-400 hover:text-green-400'
+                              user.isActive ? 'text-gray-400 hover:text-red-400' : 'text-gray-400 hover:text-green-400'
                             }`}
-                            title={user.emailVerified ? 'Disable Account' : 'Enable Account'}
+                            title={user.isActive ? 'Disable Account' : 'Enable Account'}
                           >
-                            {user.emailVerified ? (
+                            {user.isActive ? (
                               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
                               </svg>

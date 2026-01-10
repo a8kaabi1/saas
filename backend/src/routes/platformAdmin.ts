@@ -558,6 +558,7 @@ router.get('/users', authenticatePlatformAdmin, async (req: Request, res: Respon
           fullName: true,
           role: true,
           emailVerified: true,
+          isActive: true,
           lastLoginAt: true,
           createdAt: true,
           organization: {
@@ -701,6 +702,7 @@ router.get('/users/:id', authenticatePlatformAdmin, async (req: Request, res: Re
         fullName: user.fullName,
         role: user.role,
         emailVerified: user.emailVerified,
+        isActive: user.isActive,
         lastLoginAt: user.lastLoginAt,
         createdAt: user.createdAt,
         organization: user.organization,
@@ -759,16 +761,15 @@ router.post('/users/:id/toggle-status', authenticatePlatformAdmin, async (req: R
       return res.status(404).json({ message: 'User not found' });
     }
 
-    // For now, we'll use emailVerified as a way to disable accounts
-    // In production, you'd want a dedicated 'isActive' field
-    await prisma.user.update({
+    // Toggle the isActive field
+    const updatedUser = await prisma.user.update({
       where: { id },
-      data: { emailVerified: !user.emailVerified },
+      data: { isActive: !user.isActive },
     });
 
     res.json({
-      message: user.emailVerified ? 'User disabled' : 'User enabled',
-      isActive: !user.emailVerified,
+      message: updatedUser.isActive ? 'User enabled' : 'User disabled',
+      isActive: updatedUser.isActive,
     });
   } catch (error) {
     console.error('Toggle user status error:', error);
