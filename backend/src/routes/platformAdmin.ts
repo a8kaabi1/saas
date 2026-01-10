@@ -263,10 +263,15 @@ router.get('/dashboard', authenticatePlatformAdmin, async (req: Request, res: Re
 
 router.get('/organizations', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
-    const { search, status, package: packageFilter, page = '1', limit = '20' } = req.query;
+    const { search, status, package: packageFilter, includeArchived, page = '1', limit = '20' } = req.query;
     const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
 
     const where: any = {};
+
+    // By default, exclude archived organizations unless explicitly requested
+    if (includeArchived !== 'true') {
+      where.isArchived = false;
+    }
 
     if (search) {
       where.OR = [
@@ -276,7 +281,11 @@ router.get('/organizations', authenticatePlatformAdmin, async (req: Request, res
     }
 
     if (status && status !== 'all') {
-      where.subscription = { status: status as string };
+      if (status === 'archived') {
+        where.isArchived = true;
+      } else {
+        where.subscription = { status: status as string };
+      }
     }
 
     if (packageFilter && packageFilter !== 'all') {
@@ -314,6 +323,8 @@ router.get('/organizations', authenticatePlatformAdmin, async (req: Request, res
         industry: org.industry,
         country: org.country,
         createdAt: org.createdAt,
+        isArchived: org.isArchived,
+        archivedAt: org.archivedAt,
         subscription: org.subscription ? {
           status: org.subscription.status,
           package: org.subscription.package?.name,
@@ -517,6 +528,282 @@ router.post('/organizations/:id/impersonate', authenticatePlatformAdmin, async (
   } catch (error) {
     console.error('Impersonate error:', error);
     res.status(500).json({ message: 'Failed to impersonate' });
+  }
+});
+
+// ============================================================
+// Organization CRUD (Feature 321)
+// ============================================================
+
+// Create organization
+router.post('/organizations', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { name, industry, country, adminEmail, adminFullName, adminPassword, packageSlug } = req.body;
+
+    if (!name || !adminEmail || !adminFullName || !adminPassword) {
+      return res.status(400).json({
+        message: 'Name, admin email, admin full name, and admin password are required'
+      });
+    }
+
+    // Check if email already exists
+    const existingUser = await prisma.user.findUnique({
+      where: { email: adminEmail.toLowerCase() },
+    });
+
+    if (existingUser) {
+      return res.status(400).json({ message: 'Email already in use' });
+    }
+
+    // Generate slug from name
+    const baseSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const randomSuffix = Math.random().toString(36).substring(2, 10);
+    const slug = `${baseSlug}-${randomSuffix}`;
+
+    // Hash password
+    const passwordHash = await bcrypt.hash(adminPassword, 10);
+
+    // Find the package (default to essential if not specified)
+    const pkg = await prisma.package.findFirst({
+      where: packageSlug ? { slug: packageSlug } : { slug: 'essential' },
+    });
+
+    // Create organization, subscription, and admin user in a transaction
+    const result = await prisma.$transaction(async (tx) => {
+      const organization = await tx.organization.create({
+        data: {
+          name,
+          slug,
+          industry: industry || null,
+          country: country || null,
+          aiCreditsBalance: 1000, // Initial credits
+        },
+      });
+
+      // Create subscription if package exists
+      if (pkg) {
+        const now = new Date();
+        const trialEndsAt = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000); // 14 day trial
+
+        await tx.subscription.create({
+          data: {
+            organizationId: organization.id,
+            packageId: pkg.id,
+            status: 'trial',
+            trialEndsAt,
+            currentPeriodStart: now,
+            currentPeriodEnd: trialEndsAt,
+          },
+        });
+      }
+
+      // Create admin user
+      const user = await tx.user.create({
+        data: {
+          organizationId: organization.id,
+          email: adminEmail.toLowerCase(),
+          passwordHash,
+          fullName: adminFullName,
+          role: 'org_admin',
+          emailVerified: true,
+          isActive: true,
+        },
+      });
+
+      return { organization, user };
+    });
+
+    res.status(201).json({
+      message: 'Organization created successfully',
+      organization: {
+        id: result.organization.id,
+        name: result.organization.name,
+        slug: result.organization.slug,
+      },
+      admin: {
+        id: result.user.id,
+        email: result.user.email,
+        fullName: result.user.fullName,
+      },
+    });
+  } catch (error) {
+    console.error('Create organization error:', error);
+    res.status(500).json({ message: 'Failed to create organization' });
+  }
+});
+
+// Update organization
+router.patch('/organizations/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { name, industry, country, aiCreditsBalance } = req.body;
+
+    const organization = await prisma.organization.findUnique({
+      where: { id },
+    });
+
+    if (!organization) {
+      return res.status(404).json({ message: 'Organization not found' });
+    }
+
+    const updateData: any = {};
+    if (name !== undefined) updateData.name = name;
+    if (industry !== undefined) updateData.industry = industry;
+    if (country !== undefined) updateData.country = country;
+    if (aiCreditsBalance !== undefined) updateData.aiCreditsBalance = aiCreditsBalance;
+
+    const updatedOrg = await prisma.organization.update({
+      where: { id },
+      data: updateData,
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        industry: true,
+        country: true,
+        aiCreditsBalance: true,
+        updatedAt: true,
+      },
+    });
+
+    res.json({
+      message: 'Organization updated successfully',
+      organization: updatedOrg,
+    });
+  } catch (error) {
+    console.error('Update organization error:', error);
+    res.status(500).json({ message: 'Failed to update organization' });
+  }
+});
+
+// Archive organization (soft delete)
+router.post('/organizations/:id/archive', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const organization = await prisma.organization.findUnique({
+      where: { id },
+      include: {
+        _count: { select: { users: true, audits: true } },
+      },
+    });
+
+    if (!organization) {
+      return res.status(404).json({ message: 'Organization not found' });
+    }
+
+    if (organization.isArchived) {
+      return res.status(400).json({ message: 'Organization is already archived' });
+    }
+
+    // Archive the organization
+    await prisma.organization.update({
+      where: { id },
+      data: {
+        isArchived: true,
+        archivedAt: new Date(),
+      },
+    });
+
+    // Deactivate all users in the organization
+    await prisma.user.updateMany({
+      where: { organizationId: id },
+      data: { isActive: false },
+    });
+
+    res.json({
+      message: 'Organization archived successfully',
+      organizationId: id,
+      usersDeactivated: organization._count.users,
+    });
+  } catch (error) {
+    console.error('Archive organization error:', error);
+    res.status(500).json({ message: 'Failed to archive organization' });
+  }
+});
+
+// Restore archived organization
+router.post('/organizations/:id/restore', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const organization = await prisma.organization.findUnique({
+      where: { id },
+    });
+
+    if (!organization) {
+      return res.status(404).json({ message: 'Organization not found' });
+    }
+
+    if (!organization.isArchived) {
+      return res.status(400).json({ message: 'Organization is not archived' });
+    }
+
+    // Restore the organization
+    await prisma.organization.update({
+      where: { id },
+      data: {
+        isArchived: false,
+        archivedAt: null,
+      },
+    });
+
+    // Reactivate all users in the organization
+    const reactivated = await prisma.user.updateMany({
+      where: { organizationId: id },
+      data: { isActive: true },
+    });
+
+    res.json({
+      message: 'Organization restored successfully',
+      organizationId: id,
+      usersReactivated: reactivated.count,
+    });
+  } catch (error) {
+    console.error('Restore organization error:', error);
+    res.status(500).json({ message: 'Failed to restore organization' });
+  }
+});
+
+// Bulk archive organizations
+router.post('/organizations/bulk-archive', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { organizationIds } = req.body;
+
+    if (!Array.isArray(organizationIds) || organizationIds.length === 0) {
+      return res.status(400).json({ message: 'organizationIds must be a non-empty array' });
+    }
+
+    const now = new Date();
+
+    // Archive organizations
+    const archiveResult = await prisma.organization.updateMany({
+      where: {
+        id: { in: organizationIds },
+        isArchived: false,
+      },
+      data: {
+        isArchived: true,
+        archivedAt: now,
+      },
+    });
+
+    // Deactivate users in archived organizations
+    const usersResult = await prisma.user.updateMany({
+      where: {
+        organizationId: { in: organizationIds },
+      },
+      data: { isActive: false },
+    });
+
+    res.json({
+      message: 'Organizations archived successfully',
+      organizationsArchived: archiveResult.count,
+      usersDeactivated: usersResult.count,
+    });
+  } catch (error) {
+    console.error('Bulk archive organizations error:', error);
+    res.status(500).json({ message: 'Failed to archive organizations' });
   }
 });
 
