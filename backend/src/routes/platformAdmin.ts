@@ -345,39 +345,127 @@ router.get('/organizations/:id', authenticatePlatformAdmin, async (req: Request,
   try {
     const { id } = req.params;
 
-    const organization = await prisma.organization.findUnique({
-      where: { id },
-      include: {
-        subscription: {
-          include: {
-            package: true,
-            invoices: {
-              orderBy: { createdAt: 'desc' },
-              take: 10,
+    // Get organization with all related data in parallel
+    const [organization, audits, aiCreditsHistory, aiUsageStats] = await Promise.all([
+      // Main organization data
+      prisma.organization.findUnique({
+        where: { id },
+        include: {
+          subscription: {
+            include: {
+              package: true,
+              invoices: {
+                orderBy: { createdAt: 'desc' },
+                take: 10,
+              },
+            },
+          },
+          users: {
+            select: {
+              id: true,
+              email: true,
+              fullName: true,
+              role: true,
+              emailVerified: true,
+              lastLoginAt: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
+          },
+          aiSystems: {
+            select: {
+              id: true,
+              name: true,
+              deploymentStage: true,
+              riskTier: true,
+              lifecycleStatus: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 10,
+          },
+          _count: {
+            select: { audits: true, aiSystems: true, certificates: true, policies: true, risks: true, vendors: true },
+          },
+        },
+      }),
+      // Audit history
+      prisma.audit.findMany({
+        where: { organizationId: id },
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          overallScore: true,
+          certificationLevel: true,
+          isTrial: true,
+          createdAt: true,
+          completedAt: true,
+          package: { select: { name: true } },
+          auditFrameworks: {
+            select: {
+              framework: { select: { name: true } },
+              score: true,
             },
           },
         },
-        users: {
-          select: {
-            id: true,
-            email: true,
-            fullName: true,
-            role: true,
-            lastLoginAt: true,
-            createdAt: true,
-          },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      // AI credits history (last 30 days)
+      prisma.aiCreditsTransaction.findMany({
+        where: { organizationId: id },
+        select: {
+          id: true,
+          type: true,
+          amount: true,
+          description: true,
+          createdAt: true,
         },
-        _count: {
-          select: { audits: true, aiSystems: true, certificates: true },
-        },
-      },
-    });
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      // AI usage stats (aggregated)
+      prisma.aiUsage.aggregate({
+        where: { organizationId: id },
+        _sum: { creditsUsed: true, tokensInput: true, tokensOutput: true },
+        _count: true,
+      }),
+    ]);
 
     if (!organization) {
       return res.status(404).json({ message: 'Organization not found' });
     }
 
-    res.json({ organization });
+    // Calculate AI credits usage by month (last 6 months)
+    const sixMonthsAgo = new Date();
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+
+    const aiUsageByMonth = await prisma.$queryRaw`
+      SELECT DATE_TRUNC('month', created_at) as month, SUM(credits_used) as total
+      FROM ai_usage
+      WHERE organization_id = ${id}::uuid AND created_at >= ${sixMonthsAgo}
+      GROUP BY DATE_TRUNC('month', created_at)
+      ORDER BY month DESC
+    ` as Array<{ month: Date; total: any }>;
+
+    res.json({
+      organization: {
+        ...organization,
+        audits,
+        aiCreditsHistory,
+        aiUsageStats: {
+          totalRequests: aiUsageStats._count,
+          totalCreditsUsed: aiUsageStats._sum.creditsUsed || 0,
+          totalTokensInput: aiUsageStats._sum.tokensInput || 0,
+          totalTokensOutput: aiUsageStats._sum.tokensOutput || 0,
+        },
+        aiUsageByMonth: aiUsageByMonth.map(row => ({
+          month: row.month,
+          total: Number(row.total || 0),
+        })),
+      },
+    });
   } catch (error) {
     console.error('Get organization error:', error);
     res.status(500).json({ message: 'Failed to get organization' });
