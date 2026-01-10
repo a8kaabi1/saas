@@ -2,17 +2,19 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
 // API helper
 const api = {
   get: async (url: string, token: string) => {
-    const res = await fetch(`/api${url}`, {
+    const res = await fetch(`${API_URL}/api${url}`, {
       headers: { 'Authorization': `Bearer ${token}` }
     });
     if (!res.ok) throw new Error('API error');
     return res.json();
   },
   post: async (url: string, data: any, token: string) => {
-    const res = await fetch(`/api${url}`, {
+    const res = await fetch(`${API_URL}/api${url}`, {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
@@ -21,7 +23,7 @@ const api = {
     return res.json();
   },
   put: async (url: string, data: any, token: string) => {
-    const res = await fetch(`/api${url}`, {
+    const res = await fetch(`${API_URL}/api${url}`, {
       method: 'PUT',
       headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
@@ -30,7 +32,7 @@ const api = {
     return res.json();
   },
   delete: async (url: string, token: string) => {
-    const res = await fetch(`/api${url}`, {
+    const res = await fetch(`${API_URL}/api${url}`, {
       method: 'DELETE',
       headers: { 'Authorization': `Bearer ${token}` }
     });
@@ -186,17 +188,17 @@ function DashboardSection({ token }: { token: string }) {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-lg shadow p-6">
           <div className="text-sm text-gray-600">Implementation Rate</div>
-          <div className="text-3xl font-bold text-blue-600">{metrics.implementationRate.toFixed(1)}%</div>
-          <div className="text-xs text-gray-500">{metrics.implementedControls}/{metrics.totalControls} controls</div>
+          <div className="text-3xl font-bold text-blue-600">{(metrics.implementationRate ?? 0).toFixed(1)}%</div>
+          <div className="text-xs text-gray-500">{metrics.implementedControls ?? 0}/{metrics.totalControls ?? 0} controls</div>
         </div>
         <div className="bg-white rounded-lg shadow p-6">
           <div className="text-sm text-gray-600">Avg Effectiveness</div>
-          <div className="text-3xl font-bold text-green-600">{metrics.avgEffectiveness.toFixed(1)}%</div>
+          <div className="text-3xl font-bold text-green-600">{(metrics.avgEffectiveness ?? 0).toFixed(1)}%</div>
           <div className="text-xs text-gray-500">Control effectiveness score</div>
         </div>
         <div className="bg-white rounded-lg shadow p-6">
           <div className="text-sm text-gray-600">Certification Readiness</div>
-          <div className="text-3xl font-bold text-purple-600">{metrics.certificationReadiness.toFixed(1)}%</div>
+          <div className="text-3xl font-bold text-purple-600">{(metrics.certificationReadiness ?? 0).toFixed(1)}%</div>
           <div className="text-xs text-gray-500">Overall readiness score</div>
         </div>
         <div className="bg-white rounded-lg shadow p-6">
@@ -233,7 +235,7 @@ function DashboardSection({ token }: { token: string }) {
       <div className="bg-white rounded-lg shadow p-6">
         <h3 className="text-lg font-semibold mb-4">Controls by Domain</h3>
         <div className="space-y-3">
-          {Object.entries(metrics.controlsByDomain).map(([domain, stats]) => (
+          {Object.entries(metrics.controlsByDomain || {}).map(([domain, stats]) => (
             <div key={domain} className="flex items-center">
               <div className="w-48 font-medium text-gray-700">{domain}</div>
               <div className="flex-1">
