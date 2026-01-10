@@ -66,6 +66,8 @@ import { PlatformAdminMaintenance } from './pages/platform-admin/PlatformAdminMa
 import { PlatformAdminConfiguration } from './pages/platform-admin/PlatformAdminConfiguration';
 import { PlatformAdminAdmins } from './pages/platform-admin/PlatformAdminAdmins';
 import { PlatformAdminCollaboration } from './pages/platform-admin/PlatformAdminCollaboration';
+import { Soc2Dashboard } from './pages/Soc2Dashboard';
+import { Soc2ControlDetail } from './pages/Soc2ControlDetail';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -362,6 +364,18 @@ function App() {
           <Route path="/remediation/:id" element={
             <ProtectedRoute>
               <Remediation />
+            </ProtectedRoute>
+          } />
+
+          {/* SOC 2 Compliance Routes */}
+          <Route path="/soc2" element={
+            <ProtectedRoute>
+              <Soc2Dashboard />
+            </ProtectedRoute>
+          } />
+          <Route path="/soc2/controls/:id" element={
+            <ProtectedRoute>
+              <Soc2ControlDetail />
             </ProtectedRoute>
           } />
 

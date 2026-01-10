@@ -35,6 +35,7 @@ import evidenceClassificationRoutes from './routes/evidenceClassification';
 import enhancedAuditLogsRoutes from './routes/enhancedAuditLogs';
 import rbacRoutes from './routes/rbac';
 import ssoRoutes from './routes/sso';
+import soc2Routes from './routes/soc2';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -90,6 +91,7 @@ app.use('/api/evidence-classification', evidenceClassificationRoutes);
 app.use('/api/enhanced-audit-logs', enhancedAuditLogsRoutes);
 app.use('/api/rbac', rbacRoutes);
 app.use('/api/sso', ssoRoutes);
+app.use('/api/soc2', soc2Routes);
 
 // Public routes (no authentication required)
 app.use('/api/public', publicRoutes);

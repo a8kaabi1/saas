@@ -1693,3 +1693,210 @@ model AnnouncementDismissal {
   @@unique([announcementId, userId])
   @@map("announcement_dismissals")
 }
+
+// ============================================================
+// SOC 2 Type II Continuous Monitoring (Feature 338)
+// ============================================================
+
+enum Soc2TrustServiceCategory {
+  security
+  availability
+  processing_integrity
+  confidentiality
+  privacy
+}
+
+enum Soc2ControlStatus {
+  not_implemented
+  partially_implemented
+  implemented
+  tested
+  deficient
+}
+
+enum Soc2TestResult {
+  passed
+  failed
+  exception_noted
+  not_tested
+}
+
+enum Soc2EvidenceFrequency {
+  continuous
+  daily
+  weekly
+  monthly
+  quarterly
+  annually
+  on_demand
+}
+
+// SOC 2 Control Mapping - Maps controls to SOC 2 TSC criteria
+model Soc2Control {
+  id                   String                  @id @default(uuid())
+  organizationId       String                  @map("organization_id")
+  trustServiceCategory Soc2TrustServiceCategory @map("trust_service_category")
+  criteriaCode         String                  @map("criteria_code") // e.g., CC1.1, CC2.1
+  controlId            String                  @map("control_id") // Internal control reference
+  title                String
+  description          String?
+  objectives           Json                    @default("[]") // Control objectives
+  testProcedures       Json                    @default("[]") @map("test_procedures") // How to test this control
+  evidenceRequirements Json                    @default("[]") @map("evidence_requirements") // Required evidence
+  evidenceFrequency    Soc2EvidenceFrequency   @default(monthly) @map("evidence_frequency")
+  status               Soc2ControlStatus       @default(not_implemented)
+  implementationNotes  String?                 @map("implementation_notes")
+  ownerId              String?                 @map("owner_id")
+  lastTestedAt         DateTime?               @map("last_tested_at")
+  lastTestResult       Soc2TestResult?         @map("last_test_result")
+  nextTestDueAt        DateTime?               @map("next_test_due_at")
+  riskLevel            RiskTier                @default(medium) @map("risk_level")
+  isActive             Boolean                 @default(true) @map("is_active")
+  createdAt            DateTime                @default(now()) @map("created_at")
+  updatedAt            DateTime                @updatedAt @map("updated_at")
+
+  evidenceRecords      Soc2EvidenceRecord[]
+  testResults          Soc2TestExecution[]
+  gaps                 Soc2Gap[]
+
+  @@unique([organizationId, criteriaCode, controlId])
+  @@index([organizationId, trustServiceCategory])
+  @@index([organizationId, status])
+  @@index([organizationId, nextTestDueAt])
+  @@map("soc2_controls")
+}
+
+// Evidence records collected for SOC 2 controls
+model Soc2EvidenceRecord {
+  id              String                @id @default(uuid())
+  soc2ControlId   String                @map("soc2_control_id")
+  title           String
+  description     String?
+  evidenceType    String                @map("evidence_type") // screenshot, log, report, policy, etc.
+  collectionMethod String               @map("collection_method") // automated, manual
+  frequency       Soc2EvidenceFrequency
+  collectedAt     DateTime              @map("collected_at")
+  validFrom       DateTime              @map("valid_from")
+  validUntil      DateTime?             @map("valid_until")
+  storageKey      String?               @map("storage_key") // S3 key for file storage
+  fileSize        Int?                  @map("file_size")
+  contentHash     String?               @map("content_hash") // For integrity verification
+  metadata        Json                  @default("{}")
+  isAutomated     Boolean               @default(false) @map("is_automated")
+  automationSource String?              @map("automation_source") // API integration source
+  collectedById   String?               @map("collected_by_id")
+  reviewedAt      DateTime?             @map("reviewed_at")
+  reviewedById    String?               @map("reviewed_by_id")
+  reviewNotes     String?               @map("review_notes")
+  createdAt       DateTime              @default(now()) @map("created_at")
+
+  soc2Control Soc2Control @relation(fields: [soc2ControlId], references: [id], onDelete: Cascade)
+
+  @@index([soc2ControlId, collectedAt])
+  @@index([soc2ControlId, validFrom, validUntil])
+  @@map("soc2_evidence_records")
+}
+
+// Test executions for SOC 2 controls
+model Soc2TestExecution {
+  id                String         @id @default(uuid())
+  soc2ControlId     String         @map("soc2_control_id")
+  testName          String         @map("test_name")
+  testProcedure     String?        @map("test_procedure")
+  testType          String         @map("test_type") // inquiry, observation, inspection, reperformance
+  result            Soc2TestResult
+  sampleSize        Int?           @map("sample_size")
+  populationSize    Int?           @map("population_size")
+  exceptionCount    Int            @default(0) @map("exception_count")
+  findings          String?
+  recommendations   String?
+  evidenceRefs      Json           @default("[]") @map("evidence_refs") // References to evidence records
+  testedById        String         @map("tested_by_id")
+  testedAt          DateTime       @map("tested_at")
+  reviewedById      String?        @map("reviewed_by_id")
+  reviewedAt        DateTime?      @map("reviewed_at")
+  reviewStatus      String         @default("pending") @map("review_status") // pending, approved, rejected
+  reviewNotes       String?        @map("review_notes")
+  createdAt         DateTime       @default(now()) @map("created_at")
+
+  soc2Control Soc2Control @relation(fields: [soc2ControlId], references: [id], onDelete: Cascade)
+
+  @@index([soc2ControlId, testedAt])
+  @@index([soc2ControlId, result])
+  @@map("soc2_test_executions")
+}
+
+// Gap analysis for SOC 2 controls
+model Soc2Gap {
+  id              String         @id @default(uuid())
+  soc2ControlId   String         @map("soc2_control_id")
+  title           String
+  description     String
+  gapType         String         @map("gap_type") // design, operating_effectiveness, documentation
+  severity        RiskTier
+  impact          String?
+  rootCause       String?        @map("root_cause")
+  remediationPlan String?        @map("remediation_plan")
+  assignedToId    String?        @map("assigned_to_id")
+  dueDate         DateTime?      @map("due_date")
+  status          String         @default("open") // open, in_progress, remediated, accepted, closed
+  remediatedAt    DateTime?      @map("remediated_at")
+  verifiedAt      DateTime?      @map("verified_at")
+  verifiedById    String?        @map("verified_by_id")
+  linkedTestId    String?        @map("linked_test_id") // Link to test that identified the gap
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  soc2Control Soc2Control @relation(fields: [soc2ControlId], references: [id], onDelete: Cascade)
+
+  @@index([soc2ControlId, status])
+  @@index([soc2ControlId, severity])
+  @@map("soc2_gaps")
+}
+
+// SOC 2 Audit Period - defines the examination period
+model Soc2AuditPeriod {
+  id               String   @id @default(uuid())
+  organizationId   String   @map("organization_id")
+  name             String
+  description      String?
+  periodStart      DateTime @map("period_start")
+  periodEnd        DateTime @map("period_end")
+  auditType        String   @map("audit_type") // type1, type2
+  auditorFirm      String?  @map("auditor_firm")
+  leadAuditor      String?  @map("lead_auditor")
+  status           String   @default("planning") // planning, in_progress, testing, reporting, completed
+  trustCategories  String[] @map("trust_categories") // Selected TSC categories
+  scopeDescription String?  @map("scope_description")
+  systemsInScope   Json     @default("[]") @map("systems_in_scope")
+  overallOpinion   String?  @map("overall_opinion") // unqualified, qualified, adverse, disclaimer
+  reportIssuedAt   DateTime? @map("report_issued_at")
+  reportStorageKey String?  @map("report_storage_key")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@index([organizationId, periodEnd])
+  @@index([organizationId, status])
+  @@map("soc2_audit_periods")
+}
+
+// SOC 2 Monitoring Dashboard Metrics (aggregated for performance)
+model Soc2DashboardMetrics {
+  id                     String   @id @default(uuid())
+  organizationId         String   @unique @map("organization_id")
+  totalControls          Int      @default(0) @map("total_controls")
+  implementedControls    Int      @default(0) @map("implemented_controls")
+  testedControls         Int      @default(0) @map("tested_controls")
+  deficientControls      Int      @default(0) @map("deficient_controls")
+  openGaps               Int      @default(0) @map("open_gaps")
+  criticalGaps           Int      @default(0) @map("critical_gaps")
+  evidenceCollected30d   Int      @default(0) @map("evidence_collected_30d")
+  testsCompleted30d      Int      @default(0) @map("tests_completed_30d")
+  complianceScore        Float    @default(0) @map("compliance_score") // 0-100
+  controlsByCategory     Json     @default("{}") @map("controls_by_category")
+  gapsByCategory         Json     @default("{}") @map("gaps_by_category")
+  testResultsSummary     Json     @default("{}") @map("test_results_summary")
+  lastUpdatedAt          DateTime @default(now()) @map("last_updated_at")
+
+  @@map("soc2_dashboard_metrics")
+}
