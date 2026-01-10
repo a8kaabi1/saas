@@ -38,6 +38,7 @@ import ssoRoutes from './routes/sso';
 import soc2Routes from './routes/soc2';
 import gdprRoutes from './routes/gdpr';
 import vulnerabilitiesRoutes from './routes/vulnerabilities';
+import pcidssRoutes from './routes/pcidss';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -96,6 +97,7 @@ app.use('/api/sso', ssoRoutes);
 app.use('/api/soc2', soc2Routes);
 app.use('/api/gdpr', gdprRoutes);
 app.use('/api/vulnerabilities', vulnerabilitiesRoutes);
+app.use('/api/pcidss', pcidssRoutes);
 
 // Public routes (no authentication required)
 app.use('/api/public', publicRoutes);

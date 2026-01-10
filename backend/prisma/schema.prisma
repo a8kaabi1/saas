@@ -59,6 +59,10 @@ model Organization {
   vulnerabilityScanners VulnerabilityScanner[]
   vulnerabilitySlaConfigs VulnerabilitySlaConfig[]
 
+  // PCI-DSS Compliance
+  pciDssAssessments    PciDssAssessment[]
+  pciDssDashboardMetrics PciDssDashboardMetrics?
+
   @@map("organizations")
 }
 
@@ -2427,4 +2431,216 @@ model VulnerabilityDashboardMetrics {
   lastUpdatedAt           DateTime @default(now()) @map("last_updated_at")
 
   @@map("vulnerability_dashboard_metrics")
+}
+
+// ============================================================
+// PCI-DSS Compliance
+// ============================================================
+
+enum PciDssRequirementStatus {
+  not_started
+  in_progress
+  compliant
+  non_compliant
+  not_applicable
+}
+
+enum PciDssSaqType {
+  saq_a
+  saq_a_ep
+  saq_b
+  saq_b_ip
+  saq_c
+  saq_c_vt
+  saq_d_merchant
+  saq_d_service_provider
+  roc
+}
+
+// PCI-DSS Assessment
+model PciDssAssessment {
+  id                  String   @id @default(uuid())
+  organizationId      String   @map("organization_id")
+  assessmentYear      Int      @map("assessment_year")
+  saqType             PciDssSaqType @map("saq_type")
+  status              String   @default("draft")
+  startDate           DateTime @map("start_date")
+  targetCompletionDate DateTime? @map("target_completion_date")
+  completedDate       DateTime? @map("completed_date")
+  qsaName             String?  @map("qsa_name")
+  qsaCompany          String?  @map("qsa_company")
+  notes               String?
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requirements        PciDssRequirementResult[]
+  cdeAssets           PciDssCdeAsset[]
+  networkSegments     PciDssNetworkSegment[]
+  aocDocument         PciDssAoc?
+
+  @@unique([organizationId, assessmentYear])
+  @@index([organizationId])
+  @@map("pci_dss_assessments")
+}
+
+// PCI-DSS Requirement (12 main requirements)
+model PciDssRequirement {
+  id                  String   @id @default(uuid())
+  requirementNumber   String   @map("requirement_number")
+  title               String
+  description         String
+  category            String
+  isMainRequirement   Boolean  @default(false) @map("is_main_requirement")
+  parentRequirementId String?  @map("parent_requirement_id")
+  applicableSaqTypes  Json     @default("[]") @map("applicable_saq_types")
+  testingProcedures   Json     @default("[]") @map("testing_procedures")
+  guidance            String?
+  version             String   @default("4.0")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  parentRequirement   PciDssRequirement?  @relation("RequirementHierarchy", fields: [parentRequirementId], references: [id])
+  childRequirements   PciDssRequirement[] @relation("RequirementHierarchy")
+  results             PciDssRequirementResult[]
+
+  @@unique([requirementNumber, version])
+  @@index([parentRequirementId])
+  @@map("pci_dss_requirements")
+}
+
+// Result of requirement assessment
+model PciDssRequirementResult {
+  id                  String                   @id @default(uuid())
+  assessmentId        String                   @map("assessment_id")
+  requirementId       String                   @map("requirement_id")
+  status              PciDssRequirementStatus
+  implementationNotes String?                  @map("implementation_notes")
+  evidenceDescription String?                  @map("evidence_description")
+  compensatingControls String?                 @map("compensating_controls")
+  notApplicableReason String?                  @map("not_applicable_reason")
+  assessedById        String?                  @map("assessed_by_id")
+  assessedAt          DateTime?                @map("assessed_at")
+  createdAt           DateTime                 @default(now()) @map("created_at")
+  updatedAt           DateTime                 @updatedAt @map("updated_at")
+
+  assessment          PciDssAssessment    @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  requirement         PciDssRequirement   @relation(fields: [requirementId], references: [id])
+  evidence            PciDssEvidence[]
+
+  @@unique([assessmentId, requirementId])
+  @@index([assessmentId])
+  @@map("pci_dss_requirement_results")
+}
+
+// Evidence for PCI-DSS requirements
+model PciDssEvidence {
+  id                  String   @id @default(uuid())
+  requirementResultId String   @map("requirement_result_id")
+  title               String
+  description         String?
+  evidenceType        String   @map("evidence_type")
+  fileName            String?  @map("file_name")
+  fileUrl             String?  @map("file_url")
+  collectedAt         DateTime @default(now()) @map("collected_at")
+  uploadedById        String   @map("uploaded_by_id")
+
+  requirementResult   PciDssRequirementResult @relation(fields: [requirementResultId], references: [id], onDelete: Cascade)
+
+  @@index([requirementResultId])
+  @@map("pci_dss_evidence")
+}
+
+// Cardholder Data Environment (CDE) Assets
+model PciDssCdeAsset {
+  id                  String   @id @default(uuid())
+  assessmentId        String   @map("assessment_id")
+  assetName           String   @map("asset_name")
+  assetType           String   @map("asset_type")
+  description         String?
+  ipAddress           String?  @map("ip_address")
+  hostname            String?
+  location            String?
+  dataTypes           Json     @default("[]") @map("data_types")
+  inScope             Boolean  @default(true) @map("in_scope")
+  scopeJustification  String?  @map("scope_justification")
+  owner               String?
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  assessment          PciDssAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@index([assessmentId])
+  @@map("pci_dss_cde_assets")
+}
+
+// Network Segmentation
+model PciDssNetworkSegment {
+  id                  String   @id @default(uuid())
+  assessmentId        String   @map("assessment_id")
+  segmentName         String   @map("segment_name")
+  segmentType         String   @map("segment_type")
+  description         String?
+  vlanId              String?  @map("vlan_id")
+  subnetRange         String?  @map("subnet_range")
+  isCde               Boolean  @default(false) @map("is_cde")
+  connectedSegments   Json     @default("[]") @map("connected_segments")
+  firewallRules       Json     @default("[]") @map("firewall_rules")
+  penetrationTestDate DateTime? @map("penetration_test_date")
+  penetrationTestResult String? @map("penetration_test_result")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  assessment          PciDssAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@index([assessmentId])
+  @@map("pci_dss_network_segments")
+}
+
+// Attestation of Compliance (AOC)
+model PciDssAoc {
+  id                  String   @id @default(uuid())
+  assessmentId        String   @unique @map("assessment_id")
+  merchantName        String   @map("merchant_name")
+  merchantDba         String?  @map("merchant_dba")
+  merchantAddress     String   @map("merchant_address")
+  merchantUrl         String?  @map("merchant_url")
+  merchantContact     String   @map("merchant_contact")
+  merchantEmail       String   @map("merchant_email")
+  merchantPhone       String?  @map("merchant_phone")
+  acquirerName        String?  @map("acquirer_name")
+  paymentBrands       Json     @default("[]") @map("payment_brands")
+  transactionVolume   String?  @map("transaction_volume")
+  businessDescription String?  @map("business_description")
+  serviceProviders    Json     @default("[]") @map("service_providers")
+  executiveSignature  String?  @map("executive_signature")
+  signatureDate       DateTime? @map("signature_date")
+  generatedAt         DateTime? @map("generated_at")
+  documentUrl         String?  @map("document_url")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  assessment          PciDssAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@map("pci_dss_aocs")
+}
+
+// PCI-DSS Dashboard Metrics
+model PciDssDashboardMetrics {
+  id                      String   @id @default(uuid())
+  organizationId          String   @unique @map("organization_id")
+  currentAssessmentYear   Int?     @map("current_assessment_year")
+  totalRequirements       Int      @default(0) @map("total_requirements")
+  compliantRequirements   Int      @default(0) @map("compliant_requirements")
+  nonCompliantRequirements Int     @default(0) @map("non_compliant_requirements")
+  inProgressRequirements  Int      @default(0) @map("in_progress_requirements")
+  notApplicableRequirements Int    @default(0) @map("not_applicable_requirements")
+  compliancePercentage    Float    @default(0) @map("compliance_percentage")
+  cdeAssetCount           Int      @default(0) @map("cde_asset_count")
+  networkSegmentCount     Int      @default(0) @map("network_segment_count")
+  statusByCategory        Json     @default("{}") @map("status_by_category")
+  lastUpdatedAt           DateTime @default(now()) @map("last_updated_at")
+
+  organization            Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("pci_dss_dashboard_metrics")
 }

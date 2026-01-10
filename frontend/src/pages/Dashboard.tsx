@@ -340,6 +340,7 @@ export function Dashboard() {
                 <Link to="/remediation" className="text-sm font-medium text-gray-600 hover:text-gray-900">Remediation</Link>
                 <Link to="/soc2" className="text-sm font-medium text-gray-600 hover:text-gray-900">SOC 2</Link>
                 <Link to="/gdpr" className="text-sm font-medium text-gray-600 hover:text-gray-900">GDPR</Link>
+                <Link to="/pcidss" className="text-sm font-medium text-gray-600 hover:text-gray-900">PCI-DSS</Link>
                 <Link to="/vulnerabilities" className="text-sm font-medium text-gray-600 hover:text-gray-900">Vulnerabilities</Link>
                 <Link to="/reports" className="text-sm font-medium text-gray-600 hover:text-gray-900">Reports</Link>
 
@@ -495,6 +496,13 @@ export function Dashboard() {
                 onClick={() => setMobileMenuOpen(false)}
               >
                 GDPR
+              </Link>
+              <Link
+                to="/pcidss"
+                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                PCI-DSS
               </Link>
               <Link
                 to="/vulnerabilities"

@@ -70,6 +70,7 @@ import { Soc2Dashboard } from './pages/Soc2Dashboard';
 import { Soc2ControlDetail } from './pages/Soc2ControlDetail';
 import { GdprDashboard } from './pages/GdprDashboard';
 import { VulnerabilityDashboard } from './pages/VulnerabilityDashboard';
+import { PciDssDashboard } from './pages/PciDssDashboard';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -392,6 +393,13 @@ function App() {
           <Route path="/vulnerabilities" element={
             <ProtectedRoute>
               <VulnerabilityDashboard />
+            </ProtectedRoute>
+          } />
+
+          {/* PCI-DSS Compliance Routes */}
+          <Route path="/pcidss" element={
+            <ProtectedRoute>
+              <PciDssDashboard />
             </ProtectedRoute>
           } />
 
