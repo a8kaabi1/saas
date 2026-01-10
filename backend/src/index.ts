@@ -39,6 +39,7 @@ import soc2Routes from './routes/soc2';
 import gdprRoutes from './routes/gdpr';
 import vulnerabilitiesRoutes from './routes/vulnerabilities';
 import pcidssRoutes from './routes/pcidss';
+import pentestRoutes from './routes/pentest';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -98,6 +99,7 @@ app.use('/api/soc2', soc2Routes);
 app.use('/api/gdpr', gdprRoutes);
 app.use('/api/vulnerabilities', vulnerabilitiesRoutes);
 app.use('/api/pcidss', pcidssRoutes);
+app.use('/api/pentest', pentestRoutes);
 
 // Public routes (no authentication required)
 app.use('/api/public', publicRoutes);

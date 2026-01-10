@@ -63,6 +63,10 @@ model Organization {
   pciDssAssessments    PciDssAssessment[]
   pciDssDashboardMetrics PciDssDashboardMetrics?
 
+  // Penetration Testing
+  pentestEngagements   PentestEngagement[]
+  pentestDashboardMetrics PentestDashboardMetrics?
+
   @@map("organizations")
 }
 
@@ -2643,4 +2647,218 @@ model PciDssDashboardMetrics {
   organization            Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@map("pci_dss_dashboard_metrics")
+}
+
+// ============================================================
+// Penetration Test Tracking
+// ============================================================
+
+enum PentestEngagementStatus {
+  planned
+  in_progress
+  completed
+  cancelled
+}
+
+enum PentestFindingSeverity {
+  critical
+  high
+  medium
+  low
+  informational
+}
+
+enum PentestFindingStatus {
+  open
+  in_progress
+  remediated
+  risk_accepted
+  false_positive
+  pending_retest
+}
+
+enum PentestType {
+  external_network
+  internal_network
+  web_application
+  mobile_application
+  api
+  wireless
+  social_engineering
+  physical
+  red_team
+  purple_team
+}
+
+// Penetration Test Engagement
+model PentestEngagement {
+  id                  String                  @id @default(uuid())
+  organizationId      String                  @map("organization_id")
+  name                String
+  description         String?
+  pentestType         PentestType             @map("pentest_type")
+  status              PentestEngagementStatus @default(planned)
+  vendorId            String?                 @map("vendor_id")
+  vendorName          String?                 @map("vendor_name")
+  vendorContact       String?                 @map("vendor_contact")
+  leadTester          String?                 @map("lead_tester")
+  scope               String?
+  scopeExclusions     String?                 @map("scope_exclusions")
+  methodology         String?
+  startDate           DateTime?               @map("start_date")
+  endDate             DateTime?               @map("end_date")
+  reportReceivedDate  DateTime?               @map("report_received_date")
+  reportUrl           String?                 @map("report_url")
+  executiveSummary    String?                 @map("executive_summary")
+  totalFindings       Int                     @default(0) @map("total_findings")
+  criticalFindings    Int                     @default(0) @map("critical_findings")
+  highFindings        Int                     @default(0) @map("high_findings")
+  mediumFindings      Int                     @default(0) @map("medium_findings")
+  lowFindings         Int                     @default(0) @map("low_findings")
+  infoFindings        Int                     @default(0) @map("info_findings")
+  createdById         String                  @map("created_by_id")
+  createdAt           DateTime                @default(now()) @map("created_at")
+  updatedAt           DateTime                @updatedAt @map("updated_at")
+
+  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  findings            PentestFinding[]
+  retests             PentestRetest[]
+
+  @@index([organizationId])
+  @@index([status])
+  @@map("pentest_engagements")
+}
+
+// Penetration Test Finding
+model PentestFinding {
+  id                    String                @id @default(uuid())
+  engagementId          String                @map("engagement_id")
+  findingNumber         String                @map("finding_number")
+  title                 String
+  description           String
+  severity              PentestFindingSeverity
+  status                PentestFindingStatus  @default(open)
+  cvssVector            String?               @map("cvss_vector")
+  cvssScore             Float?                @map("cvss_score")
+  cweId                 String?               @map("cwe_id")
+  cveIds                Json                  @default("[]") @map("cve_ids")
+  affectedAssets        Json                  @default("[]") @map("affected_assets")
+  affectedUrls          Json                  @default("[]") @map("affected_urls")
+  proofOfConcept        String?               @map("proof_of_concept")
+  stepsToReproduce      String?               @map("steps_to_reproduce")
+  impact                String?
+  recommendation        String?
+  references            Json                  @default("[]")
+  assignedToId          String?               @map("assigned_to_id")
+  dueDate               DateTime?             @map("due_date")
+  remediationNotes      String?               @map("remediation_notes")
+  remediationDate       DateTime?             @map("remediation_date")
+  remediatedById        String?               @map("remediated_by_id")
+  riskAcceptanceReason  String?               @map("risk_acceptance_reason")
+  riskAcceptedById      String?               @map("risk_accepted_by_id")
+  riskAcceptedDate      DateTime?             @map("risk_accepted_date")
+  falsePositiveReason   String?               @map("false_positive_reason")
+  isRecurring           Boolean               @default(false) @map("is_recurring")
+  recurrenceCount       Int                   @default(0) @map("recurrence_count")
+  previousFindingId     String?               @map("previous_finding_id")
+  createdAt             DateTime              @default(now()) @map("created_at")
+  updatedAt             DateTime              @updatedAt @map("updated_at")
+
+  engagement            PentestEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  previousFinding       PentestFinding?   @relation("FindingRecurrence", fields: [previousFindingId], references: [id])
+  recurringFindings     PentestFinding[]  @relation("FindingRecurrence")
+  activities            PentestFindingActivity[]
+  retests               PentestRetestFinding[]
+
+  @@unique([engagementId, findingNumber])
+  @@index([engagementId])
+  @@index([severity])
+  @@index([status])
+  @@index([isRecurring])
+  @@map("pentest_findings")
+}
+
+// Finding Activity Log
+model PentestFindingActivity {
+  id              String   @id @default(uuid())
+  findingId       String   @map("finding_id")
+  activityType    String   @map("activity_type")
+  description     String
+  oldStatus       String?  @map("old_status")
+  newStatus       String?  @map("new_status")
+  performedById   String   @map("performed_by_id")
+  metadata        Json     @default("{}")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  finding         PentestFinding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+
+  @@index([findingId])
+  @@map("pentest_finding_activities")
+}
+
+// Penetration Test Retest
+model PentestRetest {
+  id                  String   @id @default(uuid())
+  engagementId        String   @map("engagement_id")
+  name                String
+  description         String?
+  scheduledDate       DateTime @map("scheduled_date")
+  completedDate       DateTime? @map("completed_date")
+  status              String   @default("scheduled")
+  testerId            String?  @map("tester_id")
+  testerName          String?  @map("tester_name")
+  notes               String?
+  createdById         String   @map("created_by_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  engagement          PentestEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  findings            PentestRetestFinding[]
+
+  @@index([engagementId])
+  @@index([scheduledDate])
+  @@map("pentest_retests")
+}
+
+// Retest Finding Result
+model PentestRetestFinding {
+  id              String   @id @default(uuid())
+  retestId        String   @map("retest_id")
+  findingId       String   @map("finding_id")
+  result          String   // remediated, still_vulnerable, partially_remediated
+  notes           String?
+  evidenceUrl     String?  @map("evidence_url")
+  testedAt        DateTime @default(now()) @map("tested_at")
+  testedById      String   @map("tested_by_id")
+
+  retest          PentestRetest  @relation(fields: [retestId], references: [id], onDelete: Cascade)
+  finding         PentestFinding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+
+  @@unique([retestId, findingId])
+  @@map("pentest_retest_findings")
+}
+
+// Pentest Dashboard Metrics
+model PentestDashboardMetrics {
+  id                      String   @id @default(uuid())
+  organizationId          String   @unique @map("organization_id")
+  totalEngagements        Int      @default(0) @map("total_engagements")
+  activeEngagements       Int      @default(0) @map("active_engagements")
+  totalFindings           Int      @default(0) @map("total_findings")
+  openFindings            Int      @default(0) @map("open_findings")
+  criticalOpen            Int      @default(0) @map("critical_open")
+  highOpen                Int      @default(0) @map("high_open")
+  mediumOpen              Int      @default(0) @map("medium_open")
+  lowOpen                 Int      @default(0) @map("low_open")
+  findingsRemediatedLast30d Int    @default(0) @map("findings_remediated_last_30d")
+  avgRemediationDays      Float    @default(0) @map("avg_remediation_days")
+  recurringFindings       Int      @default(0) @map("recurring_findings")
+  upcomingRetests         Int      @default(0) @map("upcoming_retests")
+  overdueFindings         Int      @default(0) @map("overdue_findings")
+  findingsByType          Json     @default("{}") @map("findings_by_type")
+  lastUpdatedAt           DateTime @default(now()) @map("last_updated_at")
+
+  organization            Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("pentest_dashboard_metrics")
 }

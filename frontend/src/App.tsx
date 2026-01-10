@@ -71,6 +71,7 @@ import { Soc2ControlDetail } from './pages/Soc2ControlDetail';
 import { GdprDashboard } from './pages/GdprDashboard';
 import { VulnerabilityDashboard } from './pages/VulnerabilityDashboard';
 import { PciDssDashboard } from './pages/PciDssDashboard';
+import { PentestDashboard } from './pages/PentestDashboard';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -400,6 +401,13 @@ function App() {
           <Route path="/pcidss" element={
             <ProtectedRoute>
               <PciDssDashboard />
+            </ProtectedRoute>
+          } />
+
+          {/* Penetration Test Tracking Routes */}
+          <Route path="/pentest" element={
+            <ProtectedRoute>
+              <PentestDashboard />
             </ProtectedRoute>
           } />
 
