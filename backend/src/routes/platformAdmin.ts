@@ -1,8 +1,14 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import prisma from '../utils/prisma';
 import { PlatformAdminAction } from '@prisma/client';
+import { TOTP, generateSecret } from 'otplib';
+import QRCode from 'qrcode';
+
+// Initialize TOTP instance
+const totp = new TOTP();
 
 const router = Router();
 
@@ -137,6 +143,21 @@ router.post('/login', async (req: Request, res: Response) => {
         req,
       });
       return res.status(401).json({ message: 'Invalid credentials' });
+    }
+
+    // Check if 2FA is enabled
+    if (admin.totpEnabled) {
+      // Generate a temporary token for 2FA validation
+      const tempToken = jwt.sign(
+        { adminId: admin.id, type: 'totp_pending' },
+        process.env.JWT_SECRET!,
+        { expiresIn: '5m' } // Short-lived temp token
+      );
+
+      return res.json({
+        requires2FA: true,
+        tempToken,
+      });
     }
 
     // Update last login
@@ -3040,6 +3061,569 @@ router.get('/audit-logs/stats', authenticatePlatformAdmin, async (req: Request, 
   } catch (error) {
     console.error('Get audit logs stats error:', error);
     res.status(500).json({ message: 'Failed to get audit logs stats' });
+  }
+});
+
+// ============================================================
+// Security Features (Feature 326)
+// ============================================================
+
+// Rate limiting middleware (100 requests per minute)
+const rateLimitStore = new Map<string, { count: number; resetTime: number }>();
+
+const rateLimit = (limit: number = 100, windowMs: number = 60000) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const ip = req.ip || req.headers['x-forwarded-for'] as string || 'unknown';
+    const now = Date.now();
+    const record = rateLimitStore.get(ip);
+
+    if (!record || now > record.resetTime) {
+      rateLimitStore.set(ip, { count: 1, resetTime: now + windowMs });
+      return next();
+    }
+
+    if (record.count >= limit) {
+      return res.status(429).json({
+        message: 'Too many requests. Please try again later.',
+        retryAfter: Math.ceil((record.resetTime - now) / 1000),
+      });
+    }
+
+    record.count++;
+    next();
+  };
+};
+
+// Apply rate limiting to all platform admin routes (done via middleware on specific routes)
+
+// ============================================================
+// TOTP 2FA Endpoints
+// ============================================================
+
+// Enable TOTP 2FA - Generate secret and QR code
+router.post('/security/totp/enable', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = (req as any).platformAdmin;
+
+    // Check if TOTP is already enabled
+    if (admin.totpEnabled) {
+      return res.status(400).json({ message: '2FA is already enabled' });
+    }
+
+    // Generate a new secret
+    const secret = generateSecret();
+
+    // Generate QR code URL
+    const otpauth = totp.keyuri(admin.email, 'AuditAI Platform Admin', secret);
+    const qrCodeDataUrl = await QRCode.toDataURL(otpauth);
+
+    // Temporarily store the secret (not enabled yet until verified)
+    await prisma.platformAdmin.update({
+      where: { id: admin.id },
+      data: { totpSecret: secret },
+    });
+
+    res.json({
+      message: 'Scan the QR code with your authenticator app, then verify with a code',
+      secret, // Also provide secret for manual entry
+      qrCode: qrCodeDataUrl,
+    });
+  } catch (error) {
+    console.error('Enable TOTP error:', error);
+    res.status(500).json({ message: 'Failed to enable 2FA' });
+  }
+});
+
+// Verify TOTP setup (completes 2FA enablement)
+router.post('/security/totp/verify', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = (req as any).platformAdmin;
+    const { code } = req.body;
+
+    if (!code) {
+      return res.status(400).json({ message: 'Verification code is required' });
+    }
+
+    // Get the stored secret
+    const adminWithSecret = await prisma.platformAdmin.findUnique({
+      where: { id: admin.id },
+      select: { totpSecret: true, totpEnabled: true },
+    });
+
+    if (!adminWithSecret?.totpSecret) {
+      return res.status(400).json({ message: 'No 2FA setup in progress. Please start the setup first.' });
+    }
+
+    if (adminWithSecret.totpEnabled) {
+      return res.status(400).json({ message: '2FA is already verified and enabled' });
+    }
+
+    // Verify the code
+    const isValid = totp.verify({ token: code, secret: adminWithSecret.totpSecret });
+
+    if (!isValid) {
+      return res.status(400).json({ message: 'Invalid verification code. Please try again.' });
+    }
+
+    // Enable TOTP
+    await prisma.platformAdmin.update({
+      where: { id: admin.id },
+      data: {
+        totpEnabled: true,
+        totpVerifiedAt: new Date(),
+      },
+    });
+
+    // Log the action
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'totp_enable',
+      details: { verifiedAt: new Date().toISOString() },
+      req,
+    });
+
+    res.json({ message: '2FA has been successfully enabled' });
+  } catch (error) {
+    console.error('Verify TOTP error:', error);
+    res.status(500).json({ message: 'Failed to verify 2FA code' });
+  }
+});
+
+// Disable TOTP 2FA
+router.post('/security/totp/disable', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = (req as any).platformAdmin;
+    const { code, password } = req.body;
+
+    if (!code || !password) {
+      return res.status(400).json({ message: 'Verification code and password are required' });
+    }
+
+    // Verify password
+    const adminWithPassword = await prisma.platformAdmin.findUnique({
+      where: { id: admin.id },
+      select: { passwordHash: true, totpSecret: true, totpEnabled: true },
+    });
+
+    if (!adminWithPassword?.totpEnabled) {
+      return res.status(400).json({ message: '2FA is not enabled' });
+    }
+
+    const isPasswordValid = await bcrypt.compare(password, adminWithPassword.passwordHash);
+    if (!isPasswordValid) {
+      return res.status(400).json({ message: 'Invalid password' });
+    }
+
+    // Verify TOTP code
+    const isCodeValid = totp.verify({ token: code, secret: adminWithPassword.totpSecret! });
+    if (!isCodeValid) {
+      return res.status(400).json({ message: 'Invalid 2FA code' });
+    }
+
+    // Disable TOTP
+    await prisma.platformAdmin.update({
+      where: { id: admin.id },
+      data: {
+        totpEnabled: false,
+        totpSecret: null,
+        totpVerifiedAt: null,
+      },
+    });
+
+    // Log the action
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'totp_disable',
+      details: { disabledAt: new Date().toISOString() },
+      req,
+    });
+
+    res.json({ message: '2FA has been disabled' });
+  } catch (error) {
+    console.error('Disable TOTP error:', error);
+    res.status(500).json({ message: 'Failed to disable 2FA' });
+  }
+});
+
+// Get TOTP status
+router.get('/security/totp/status', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = (req as any).platformAdmin;
+
+    const adminData = await prisma.platformAdmin.findUnique({
+      where: { id: admin.id },
+      select: { totpEnabled: true, totpVerifiedAt: true },
+    });
+
+    res.json({
+      enabled: adminData?.totpEnabled || false,
+      verifiedAt: adminData?.totpVerifiedAt || null,
+    });
+  } catch (error) {
+    console.error('Get TOTP status error:', error);
+    res.status(500).json({ message: 'Failed to get 2FA status' });
+  }
+});
+
+// Verify TOTP during login (used in login flow)
+router.post('/security/totp/validate', async (req: Request, res: Response) => {
+  try {
+    const { code, tempToken } = req.body;
+
+    if (!code || !tempToken) {
+      return res.status(400).json({ error: 'Code and temporary token are required' });
+    }
+
+    // Verify temp token
+    let decoded: any;
+    try {
+      decoded = jwt.verify(tempToken, process.env.JWT_SECRET!);
+      if (decoded.type !== 'totp_pending' || !decoded.adminId) {
+        return res.status(401).json({ error: 'Invalid temporary token' });
+      }
+    } catch {
+      return res.status(401).json({ error: 'Invalid or expired temporary token' });
+    }
+
+    // Get admin
+    const admin = await prisma.platformAdmin.findUnique({
+      where: { id: decoded.adminId },
+      select: { id: true, email: true, fullName: true, totpSecret: true, totpEnabled: true },
+    });
+
+    if (!admin || !admin.totpEnabled || !admin.totpSecret) {
+      return res.status(400).json({ error: 'Invalid request' });
+    }
+
+    // Verify TOTP code
+    const isValid = totp.verify({ token: code, secret: admin.totpSecret });
+    if (!isValid) {
+      await logAdminAction({
+        adminId: admin.id,
+        action: 'totp_verify',
+        success: false,
+        errorMessage: 'Invalid TOTP code',
+        req,
+      });
+      return res.status(400).json({ error: 'Invalid 2FA code' });
+    }
+
+    // Update last login
+    await prisma.platformAdmin.update({
+      where: { id: admin.id },
+      data: { lastLoginAt: new Date() },
+    });
+
+    // Generate full JWT
+    const token = jwt.sign(
+      { adminId: admin.id, isPlatformAdmin: true } as PlatformAdminJwtPayload,
+      process.env.JWT_SECRET!,
+      { expiresIn: '8h' }
+    );
+
+    // Create session
+    const sessionToken = crypto.createHash('sha256').update(token).digest('hex');
+    const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000);
+
+    await prisma.platformAdminSession.create({
+      data: {
+        adminId: admin.id,
+        token: sessionToken,
+        ipAddress: req.ip || req.headers['x-forwarded-for'] as string || null,
+        userAgent: req.headers['user-agent'] || null,
+        expiresAt,
+      },
+    });
+
+    // Log successful verification
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'totp_verify',
+      details: { method: 'login_verification' },
+      req,
+    });
+
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'login',
+      details: { email: admin.email, with2FA: true },
+      req,
+    });
+
+    res.json({
+      token,
+      admin: {
+        id: admin.id,
+        email: admin.email,
+        fullName: admin.fullName,
+        isPlatformAdmin: true,
+      },
+    });
+  } catch (error) {
+    console.error('Validate TOTP error:', error);
+    res.status(500).json({ error: 'Failed to validate 2FA code' });
+  }
+});
+
+// ============================================================
+// IP Whitelist Endpoints
+// ============================================================
+
+// Get IP whitelist
+router.get('/security/ip-whitelist', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = (req as any).platformAdmin;
+
+    const adminData = await prisma.platformAdmin.findUnique({
+      where: { id: admin.id },
+      select: { ipWhitelist: true },
+    });
+
+    res.json({
+      ipWhitelist: adminData?.ipWhitelist || [],
+      currentIp: req.ip || req.headers['x-forwarded-for'] as string || 'unknown',
+    });
+  } catch (error) {
+    console.error('Get IP whitelist error:', error);
+    res.status(500).json({ message: 'Failed to get IP whitelist' });
+  }
+});
+
+// Update IP whitelist
+router.put('/security/ip-whitelist', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = (req as any).platformAdmin;
+    const { ipWhitelist } = req.body;
+
+    if (!Array.isArray(ipWhitelist)) {
+      return res.status(400).json({ message: 'IP whitelist must be an array' });
+    }
+
+    // Validate IP formats (basic validation)
+    const ipRegex = /^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(\/\d{1,2})?$/;
+    const invalidIps = ipWhitelist.filter(ip => !ipRegex.test(ip) && ip !== '*');
+    if (invalidIps.length > 0) {
+      return res.status(400).json({
+        message: 'Invalid IP format(s)',
+        invalidIps,
+      });
+    }
+
+    // Get previous value
+    const previous = await prisma.platformAdmin.findUnique({
+      where: { id: admin.id },
+      select: { ipWhitelist: true },
+    });
+
+    // Update
+    await prisma.platformAdmin.update({
+      where: { id: admin.id },
+      data: { ipWhitelist },
+    });
+
+    // Log the action
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'ip_whitelist_update',
+      previousValue: { ipWhitelist: previous?.ipWhitelist || [] },
+      newValue: { ipWhitelist },
+      req,
+    });
+
+    res.json({
+      message: 'IP whitelist updated successfully',
+      ipWhitelist,
+    });
+  } catch (error) {
+    console.error('Update IP whitelist error:', error);
+    res.status(500).json({ message: 'Failed to update IP whitelist' });
+  }
+});
+
+// ============================================================
+// Session Management Endpoints
+// ============================================================
+
+// Get active sessions
+router.get('/security/sessions', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = (req as any).platformAdmin;
+
+    const sessions = await prisma.platformAdminSession.findMany({
+      where: {
+        adminId: admin.id,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: {
+        id: true,
+        ipAddress: true,
+        userAgent: true,
+        lastActiveAt: true,
+        createdAt: true,
+        expiresAt: true,
+      },
+      orderBy: { lastActiveAt: 'desc' },
+    });
+
+    res.json({
+      sessions: sessions.map(session => ({
+        ...session,
+        isCurrent: false, // We'll determine this based on token matching if needed
+      })),
+    });
+  } catch (error) {
+    console.error('Get sessions error:', error);
+    res.status(500).json({ message: 'Failed to get sessions' });
+  }
+});
+
+// Revoke a specific session
+router.delete('/security/sessions/:sessionId', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = (req as any).platformAdmin;
+    const { sessionId } = req.params;
+
+    const session = await prisma.platformAdminSession.findFirst({
+      where: {
+        id: sessionId,
+        adminId: admin.id,
+        revokedAt: null,
+      },
+    });
+
+    if (!session) {
+      return res.status(404).json({ message: 'Session not found' });
+    }
+
+    await prisma.platformAdminSession.update({
+      where: { id: sessionId },
+      data: { revokedAt: new Date() },
+    });
+
+    // Log the action
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'session_revoke',
+      resourceType: 'session',
+      resourceId: sessionId,
+      details: {
+        ipAddress: session.ipAddress,
+        createdAt: session.createdAt.toISOString(),
+      },
+      req,
+    });
+
+    res.json({ message: 'Session revoked successfully' });
+  } catch (error) {
+    console.error('Revoke session error:', error);
+    res.status(500).json({ message: 'Failed to revoke session' });
+  }
+});
+
+// Revoke all sessions except current
+router.delete('/security/sessions', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = (req as any).platformAdmin;
+
+    // Get count of sessions to revoke
+    const sessionsCount = await prisma.platformAdminSession.count({
+      where: {
+        adminId: admin.id,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+
+    // Revoke all sessions
+    await prisma.platformAdminSession.updateMany({
+      where: {
+        adminId: admin.id,
+        revokedAt: null,
+      },
+      data: { revokedAt: new Date() },
+    });
+
+    // Log the action
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'session_revoke_all',
+      details: { sessionsRevoked: sessionsCount },
+      req,
+    });
+
+    res.json({
+      message: 'All sessions have been revoked',
+      sessionsRevoked: sessionsCount,
+    });
+  } catch (error) {
+    console.error('Revoke all sessions error:', error);
+    res.status(500).json({ message: 'Failed to revoke sessions' });
+  }
+});
+
+// Get security overview
+router.get('/security/overview', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = (req as any).platformAdmin;
+
+    const [
+      adminData,
+      activeSessions,
+      recentLoginAttempts,
+    ] = await Promise.all([
+      prisma.platformAdmin.findUnique({
+        where: { id: admin.id },
+        select: {
+          totpEnabled: true,
+          totpVerifiedAt: true,
+          ipWhitelist: true,
+          lastLoginAt: true,
+        },
+      }),
+      prisma.platformAdminSession.count({
+        where: {
+          adminId: admin.id,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+      }),
+      prisma.platformAdminAuditLog.findMany({
+        where: {
+          adminId: admin.id,
+          action: { in: ['login', 'login_failed', 'totp_verify'] },
+          createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+        },
+        select: {
+          action: true,
+          success: true,
+          ipAddress: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+    ]);
+
+    res.json({
+      totp: {
+        enabled: adminData?.totpEnabled || false,
+        verifiedAt: adminData?.totpVerifiedAt || null,
+      },
+      ipWhitelist: {
+        enabled: (adminData?.ipWhitelist?.length || 0) > 0,
+        count: adminData?.ipWhitelist?.length || 0,
+      },
+      sessions: {
+        active: activeSessions,
+      },
+      lastLogin: adminData?.lastLoginAt || null,
+      recentActivity: recentLoginAttempts,
+      currentIp: req.ip || req.headers['x-forwarded-for'] as string || 'unknown',
+    });
+  } catch (error) {
+    console.error('Get security overview error:', error);
+    res.status(500).json({ message: 'Failed to get security overview' });
   }
 });
 

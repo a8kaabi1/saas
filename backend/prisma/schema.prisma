@@ -1180,9 +1180,37 @@ model PlatformAdmin {
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
+  // 2FA/TOTP fields (Feature 326)
+  totpSecret   String?   @map("totp_secret") // Encrypted TOTP secret
+  totpEnabled  Boolean   @default(false) @map("totp_enabled")
+  totpVerifiedAt DateTime? @map("totp_verified_at")
+
+  // IP Whitelist (Feature 326)
+  ipWhitelist  String[]  @default([]) @map("ip_whitelist") // Array of allowed IPs/CIDRs
+
   auditLogs    PlatformAdminAuditLog[]
+  sessions     PlatformAdminSession[]
 
   @@map("platform_admins")
+}
+
+// Platform Admin Sessions (Feature 326)
+model PlatformAdminSession {
+  id           String    @id @default(uuid())
+  adminId      String    @map("admin_id")
+  token        String    @unique // JWT token hash for identification
+  ipAddress    String?   @map("ip_address")
+  userAgent    String?   @map("user_agent")
+  lastActiveAt DateTime  @default(now()) @map("last_active_at")
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  admin        PlatformAdmin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, expiresAt])
+  @@index([token])
+  @@map("platform_admin_sessions")
 }
 
 // Platform Admin Audit Log (Feature 324)
@@ -1229,6 +1257,14 @@ enum PlatformAdminAction {
   // Impersonation
   impersonation_start
   impersonation_end
+
+  // Security (Feature 326)
+  totp_enable
+  totp_disable
+  totp_verify
+  ip_whitelist_update
+  session_revoke
+  session_revoke_all
 
   // System
   settings_change
