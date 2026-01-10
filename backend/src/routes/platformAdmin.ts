@@ -3867,4 +3867,1768 @@ router.get('/security/overview', authenticatePlatformAdmin, async (req: Request,
   }
 });
 
+// ============================================================
+// Usage Analytics (Feature 328) - Updated
+// Per-org breakdown, feature adoption, API patterns, peak times
+// ============================================================
+
+router.get('/analytics/usage', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { period = '30d' } = req.query;
+    const now = new Date();
+    let startDate: Date;
+
+    switch (period) {
+      case '7d':
+        startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        break;
+      case '30d':
+        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        break;
+      case '90d':
+        startDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+        break;
+      default:
+        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    }
+
+    // 1. Per-Organization Usage Breakdown
+    const orgUsageRaw = await prisma.aiUsage.groupBy({
+      by: ['organizationId'],
+      where: { createdAt: { gte: startDate } },
+      _sum: { creditsUsed: true, tokensInput: true, tokensOutput: true },
+      _count: true,
+      orderBy: { _sum: { creditsUsed: 'desc' } },
+      take: 20,
+    });
+
+    // Get organization names
+    const orgIds = orgUsageRaw.map(o => o.organizationId);
+    const organizations = await prisma.organization.findMany({
+      where: { id: { in: orgIds } },
+      select: { id: true, name: true },
+    });
+
+    const perOrgUsage = orgUsageRaw.map(o => ({
+      organizationId: o.organizationId,
+      organizationName: organizations.find(org => org.id === o.organizationId)?.name || 'Unknown',
+      requests: o._count,
+      creditsUsed: o._sum.creditsUsed || 0,
+      tokensInput: o._sum.tokensInput || 0,
+      tokensOutput: o._sum.tokensOutput || 0,
+    }));
+
+    // 2. Feature Adoption Metrics
+    const [
+      orgWithAudits,
+      orgWithPolicies,
+      orgWithRisks,
+      orgWithVendors,
+      orgWithAiSystems,
+      orgWithCertificates,
+      totalOrgs,
+    ] = await Promise.all([
+      prisma.audit.groupBy({ by: ['organizationId'], _count: true }).then(r => r.length),
+      prisma.policy.groupBy({ by: ['organizationId'], _count: true }).then(r => r.length),
+      prisma.risk.groupBy({ by: ['organizationId'], _count: true }).then(r => r.length),
+      prisma.vendor.groupBy({ by: ['organizationId'], _count: true }).then(r => r.length),
+      prisma.aiSystem.groupBy({ by: ['organizationId'], _count: true }).then(r => r.length),
+      prisma.certificate.groupBy({ by: ['organizationId'], _count: true }).then(r => r.length),
+      prisma.organization.count(),
+    ]);
+
+    const featureAdoption = [
+      { feature: 'Audits', orgCount: orgWithAudits, percentage: totalOrgs > 0 ? Math.round((orgWithAudits / totalOrgs) * 100) : 0 },
+      { feature: 'AI Systems', orgCount: orgWithAiSystems, percentage: totalOrgs > 0 ? Math.round((orgWithAiSystems / totalOrgs) * 100) : 0 },
+      { feature: 'Policies', orgCount: orgWithPolicies, percentage: totalOrgs > 0 ? Math.round((orgWithPolicies / totalOrgs) * 100) : 0 },
+      { feature: 'Risks', orgCount: orgWithRisks, percentage: totalOrgs > 0 ? Math.round((orgWithRisks / totalOrgs) * 100) : 0 },
+      { feature: 'Vendors', orgCount: orgWithVendors, percentage: totalOrgs > 0 ? Math.round((orgWithVendors / totalOrgs) * 100) : 0 },
+      { feature: 'Certificates', orgCount: orgWithCertificates, percentage: totalOrgs > 0 ? Math.round((orgWithCertificates / totalOrgs) * 100) : 0 },
+    ];
+
+    // 3. API Usage Patterns (by operation type)
+    const apiPatterns = await prisma.aiUsage.groupBy({
+      by: ['operationType'],
+      where: { createdAt: { gte: startDate } },
+      _sum: { creditsUsed: true },
+      _count: true,
+      orderBy: { _count: 'desc' },
+    });
+
+    const apiUsagePatterns = apiPatterns.map(p => ({
+      operation: p.operationType || 'Unknown',
+      count: p._count,
+      creditsUsed: p._sum.creditsUsed || 0,
+    }));
+
+    // 4. Peak Usage Heatmap (by hour of day and day of week)
+    // We'll aggregate AI usage by hour and day of week
+    const usageRecords = await prisma.aiUsage.findMany({
+      where: { createdAt: { gte: startDate } },
+      select: { createdAt: true, creditsUsed: true },
+    });
+
+    // Initialize heatmap data (7 days x 24 hours)
+    const heatmapData: number[][] = Array(7).fill(null).map(() => Array(24).fill(0));
+
+    for (const record of usageRecords) {
+      const date = new Date(record.createdAt);
+      const dayOfWeek = date.getDay(); // 0 = Sunday
+      const hour = date.getHours();
+      heatmapData[dayOfWeek][hour] += record.creditsUsed || 1;
+    }
+
+    // Convert to flat array for frontend chart
+    const peakUsageHeatmap = [];
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    for (let day = 0; day < 7; day++) {
+      for (let hour = 0; hour < 24; hour++) {
+        peakUsageHeatmap.push({
+          day: dayNames[day],
+          dayIndex: day,
+          hour,
+          value: heatmapData[day][hour],
+        });
+      }
+    }
+
+    // 5. Active users by day trend
+    const userActivityByDay = await prisma.user.groupBy({
+      by: ['lastLoginAt'],
+      where: {
+        lastLoginAt: { gte: startDate },
+      },
+      _count: true,
+    });
+
+    // Aggregate by date
+    const dailyActiveUsers: Record<string, number> = {};
+    for (const entry of userActivityByDay) {
+      if (entry.lastLoginAt) {
+        const dateKey = new Date(entry.lastLoginAt).toISOString().split('T')[0];
+        dailyActiveUsers[dateKey] = (dailyActiveUsers[dateKey] || 0) + entry._count;
+      }
+    }
+
+    const activeUsersTrend = Object.entries(dailyActiveUsers)
+      .map(([date, count]) => ({ date, activeUsers: count }))
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-30); // Last 30 days
+
+    res.json({
+      period,
+      perOrgUsage,
+      featureAdoption,
+      apiUsagePatterns,
+      peakUsageHeatmap,
+      activeUsersTrend,
+      summary: {
+        totalOrganizations: totalOrgs,
+        orgsWithActivity: perOrgUsage.length,
+        mostActiveOrg: perOrgUsage[0] || null,
+        peakHour: findPeakHour(heatmapData),
+        peakDay: findPeakDay(heatmapData, dayNames),
+      },
+    });
+  } catch (error) {
+    console.error('Usage analytics error:', error);
+    res.status(500).json({ message: 'Failed to get usage analytics' });
+  }
+});
+
+// Helper functions for peak time analysis
+function findPeakHour(heatmapData: number[][]): { hour: number; label: string } {
+  let maxValue = 0;
+  let peakHour = 0;
+
+  for (let day = 0; day < 7; day++) {
+    for (let hour = 0; hour < 24; hour++) {
+      if (heatmapData[day][hour] > maxValue) {
+        maxValue = heatmapData[day][hour];
+        peakHour = hour;
+      }
+    }
+  }
+
+  const period = peakHour >= 12 ? 'PM' : 'AM';
+  const displayHour = peakHour === 0 ? 12 : (peakHour > 12 ? peakHour - 12 : peakHour);
+  return { hour: peakHour, label: `${displayHour}:00 ${period}` };
+}
+
+function findPeakDay(heatmapData: number[][], dayNames: string[]): { day: number; name: string } {
+  let maxValue = 0;
+  let peakDay = 0;
+
+  for (let day = 0; day < 7; day++) {
+    const dayTotal = heatmapData[day].reduce((sum, val) => sum + val, 0);
+    if (dayTotal > maxValue) {
+      maxValue = dayTotal;
+      peakDay = day;
+    }
+  }
+
+  return { day: peakDay, name: dayNames[peakDay] };
+}
+
+// ============================================================
+// Reports & Export (Feature 329)
+// CSV/PDF export, scheduled reports, custom date ranges
+// ============================================================
+
+// Export data endpoint
+router.get('/reports/export/:type', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { type } = req.params;
+    const { format = 'csv', startDate, endDate } = req.query;
+
+    const start = startDate ? new Date(startDate as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const end = endDate ? new Date(endDate as string) : new Date();
+
+    let data: any[] = [];
+    let headers: string[] = [];
+    let filename = '';
+
+    switch (type) {
+      case 'organizations':
+        const orgs = await prisma.organization.findMany({
+          where: { createdAt: { gte: start, lte: end } },
+          include: {
+            users: { select: { id: true } },
+            subscription: true,
+            audits: { select: { id: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        headers = ['Organization Name', 'Status', 'Package', 'Users', 'Audits', 'Created Date', 'Last Updated'];
+        data = orgs.map(o => [
+          o.name,
+          o.subscription?.status || 'trial',
+          o.subscription?.package || 'Essential',
+          o.users.length,
+          o.audits.length,
+          o.createdAt.toISOString().split('T')[0],
+          o.updatedAt.toISOString().split('T')[0],
+        ]);
+        filename = `organizations-report-${start.toISOString().split('T')[0]}-to-${end.toISOString().split('T')[0]}`;
+        break;
+
+      case 'users':
+        const users = await prisma.user.findMany({
+          where: { createdAt: { gte: start, lte: end } },
+          include: { organization: { select: { name: true } } },
+          orderBy: { createdAt: 'desc' },
+        });
+        headers = ['Name', 'Email', 'Organization', 'Role', 'Status', 'Last Login', 'Created Date'];
+        data = users.map(u => [
+          u.fullName,
+          u.email,
+          u.organization?.name || 'N/A',
+          u.role,
+          u.status,
+          u.lastLoginAt?.toISOString().split('T')[0] || 'Never',
+          u.createdAt.toISOString().split('T')[0],
+        ]);
+        filename = `users-report-${start.toISOString().split('T')[0]}-to-${end.toISOString().split('T')[0]}`;
+        break;
+
+      case 'subscriptions':
+        const subs = await prisma.subscription.findMany({
+          where: { createdAt: { gte: start, lte: end } },
+          include: { organization: { select: { name: true } } },
+          orderBy: { createdAt: 'desc' },
+        });
+        headers = ['Organization', 'Plan', 'Status', 'Amount', 'Start Date', 'End Date'];
+        data = subs.map(s => [
+          s.organization?.name || 'Unknown',
+          s.package,
+          s.status,
+          `$${s.amount || 0}`,
+          s.startDate?.toISOString().split('T')[0] || 'N/A',
+          s.endDate?.toISOString().split('T')[0] || 'N/A',
+        ]);
+        filename = `subscriptions-report-${start.toISOString().split('T')[0]}-to-${end.toISOString().split('T')[0]}`;
+        break;
+
+      case 'audits':
+        const audits = await prisma.audit.findMany({
+          where: { createdAt: { gte: start, lte: end } },
+          include: { organization: { select: { name: true } } },
+          orderBy: { createdAt: 'desc' },
+        });
+        headers = ['Audit Name', 'Organization', 'Status', 'Framework', 'Created', 'Completed'];
+        data = audits.map(a => [
+          a.name,
+          a.organization?.name || 'Unknown',
+          a.status,
+          a.frameworkType,
+          a.createdAt.toISOString().split('T')[0],
+          a.completedAt?.toISOString().split('T')[0] || 'In Progress',
+        ]);
+        filename = `audits-report-${start.toISOString().split('T')[0]}-to-${end.toISOString().split('T')[0]}`;
+        break;
+
+      case 'revenue':
+        const payments = await prisma.payment.findMany({
+          where: { createdAt: { gte: start, lte: end } },
+          include: { organization: { select: { name: true } } },
+          orderBy: { createdAt: 'desc' },
+        });
+        headers = ['Date', 'Organization', 'Amount', 'Status', 'Payment Method'];
+        data = payments.map(p => [
+          p.createdAt.toISOString().split('T')[0],
+          p.organization?.name || 'Unknown',
+          `$${p.amount}`,
+          p.status,
+          p.paymentMethod || 'N/A',
+        ]);
+        filename = `revenue-report-${start.toISOString().split('T')[0]}-to-${end.toISOString().split('T')[0]}`;
+        break;
+
+      case 'usage':
+        const usage = await prisma.aiUsage.findMany({
+          where: { createdAt: { gte: start, lte: end } },
+          include: { organization: { select: { name: true } } },
+          orderBy: { createdAt: 'desc' },
+          take: 1000,
+        });
+        headers = ['Organization', 'Operation', 'Credits Used', 'Tokens (Input)', 'Tokens (Output)', 'Date'];
+        data = usage.map(u => [
+          u.organization?.name || 'Unknown',
+          u.operationType || 'Unknown',
+          u.creditsUsed,
+          u.tokensInput,
+          u.tokensOutput,
+          u.createdAt.toISOString().split('T')[0],
+        ]);
+        filename = `usage-report-${start.toISOString().split('T')[0]}-to-${end.toISOString().split('T')[0]}`;
+        break;
+
+      case 'security':
+        const events = await prisma.auditLog.findMany({
+          where: {
+            createdAt: { gte: start, lte: end },
+            action: { in: ['login', 'logout', 'login_failed', 'password_reset', 'mfa_enabled'] },
+          },
+          include: { user: { select: { email: true } } },
+          orderBy: { createdAt: 'desc' },
+          take: 1000,
+        });
+        headers = ['Event Type', 'User', 'IP Address', 'Timestamp', 'Details'];
+        data = events.map(e => [
+          e.action,
+          e.user?.email || 'Unknown',
+          e.ipAddress || 'N/A',
+          e.createdAt.toISOString(),
+          e.details || '',
+        ]);
+        filename = `security-report-${start.toISOString().split('T')[0]}-to-${end.toISOString().split('T')[0]}`;
+        break;
+
+      default:
+        return res.status(400).json({ message: 'Invalid report type' });
+    }
+
+    if (format === 'csv') {
+      // Generate CSV
+      const csvContent = [headers.join(','), ...data.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))].join('\n');
+
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}.csv"`);
+      return res.send(csvContent);
+    } else if (format === 'pdf') {
+      // For PDF, we'll return JSON that can be used to generate PDF client-side
+      // In production, you'd use a library like pdfkit or puppeteer
+      res.setHeader('Content-Type', 'application/json');
+      return res.json({
+        title: `${type.charAt(0).toUpperCase() + type.slice(1)} Report`,
+        dateRange: { start: start.toISOString(), end: end.toISOString() },
+        headers,
+        data,
+        generatedAt: new Date().toISOString(),
+      });
+    }
+
+    res.status(400).json({ message: 'Invalid format' });
+  } catch (error) {
+    console.error('Export error:', error);
+    res.status(500).json({ message: 'Failed to export report' });
+  }
+});
+
+// Get scheduled reports
+router.get('/reports/scheduled', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    // In a real app, this would fetch from a ScheduledReport table
+    // For now, return mock data
+    res.json({
+      reports: [
+        {
+          id: '1',
+          name: 'Weekly Organizations Summary',
+          reportType: 'organizations',
+          frequency: 'weekly',
+          recipients: ['admin@auditai.com'],
+          lastRun: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
+          nextRun: new Date(Date.now() + 1 * 24 * 60 * 60 * 1000).toISOString(),
+          enabled: true,
+        },
+        {
+          id: '2',
+          name: 'Monthly Revenue Report',
+          reportType: 'revenue',
+          frequency: 'monthly',
+          recipients: ['admin@auditai.com', 'finance@auditai.com'],
+          lastRun: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
+          nextRun: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString(),
+          enabled: true,
+        },
+      ],
+    });
+  } catch (error) {
+    console.error('Scheduled reports error:', error);
+    res.status(500).json({ message: 'Failed to get scheduled reports' });
+  }
+});
+
+// Create scheduled report
+router.post('/reports/scheduled', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { name, reportType, frequency, recipients } = req.body;
+
+    // In a real app, this would create a scheduled report in the database
+    // and set up a cron job or similar mechanism
+
+    const nextRun = new Date();
+    if (frequency === 'daily') {
+      nextRun.setDate(nextRun.getDate() + 1);
+    } else if (frequency === 'weekly') {
+      nextRun.setDate(nextRun.getDate() + 7);
+    } else if (frequency === 'monthly') {
+      nextRun.setMonth(nextRun.getMonth() + 1);
+    }
+
+    res.json({
+      id: String(Date.now()),
+      name,
+      reportType,
+      frequency,
+      recipients,
+      lastRun: null,
+      nextRun: nextRun.toISOString(),
+      enabled: true,
+    });
+  } catch (error) {
+    console.error('Create scheduled report error:', error);
+    res.status(500).json({ message: 'Failed to create scheduled report' });
+  }
+});
+
+// Toggle scheduled report
+router.patch('/reports/scheduled/:id/toggle', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    // In a real app, this would update the enabled status in the database
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Toggle scheduled report error:', error);
+    res.status(500).json({ message: 'Failed to toggle scheduled report' });
+  }
+});
+
+// Delete scheduled report
+router.delete('/reports/scheduled/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    // In a real app, this would delete from the database and cancel the scheduled job
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Delete scheduled report error:', error);
+    res.status(500).json({ message: 'Failed to delete scheduled report' });
+  }
+});
+
+// ============================================================
+// Announcement System
+// ============================================================
+
+// Get all announcements
+router.get('/announcements', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { status, type } = req.query;
+
+    const where: any = {};
+
+    if (status === 'published') {
+      where.isDraft = false;
+      where.publishedAt = { not: null };
+    } else if (status === 'draft') {
+      where.isDraft = true;
+    } else if (status === 'scheduled') {
+      where.isDraft = false;
+      where.publishedAt = null;
+      where.scheduledAt = { not: null, gt: new Date() };
+    } else if (status === 'expired') {
+      where.expiresAt = { lt: new Date() };
+    }
+
+    if (type && type !== 'all') {
+      where.type = type;
+    }
+
+    const announcements = await prisma.platformAnnouncement.findMany({
+      where,
+      orderBy: [
+        { isSticky: 'desc' },
+        { priority: 'desc' },
+        { createdAt: 'desc' }
+      ],
+      include: {
+        _count: {
+          select: { dismissals: true }
+        }
+      }
+    });
+
+    // Get total user count for reach calculation
+    const totalUsers = await prisma.user.count();
+
+    const formattedAnnouncements = announcements.map(a => ({
+      id: a.id,
+      title: a.title,
+      content: a.content,
+      type: a.type,
+      targetPackages: a.targetPackages,
+      targetStatuses: a.targetStatuses,
+      priority: a.priority,
+      scheduledAt: a.scheduledAt,
+      publishedAt: a.publishedAt,
+      expiresAt: a.expiresAt,
+      isDraft: a.isDraft,
+      isSticky: a.isSticky,
+      ctaText: a.ctaText,
+      ctaLink: a.ctaLink,
+      createdBy: a.createdBy,
+      createdAt: a.createdAt,
+      updatedAt: a.updatedAt,
+      dismissalCount: a._count.dismissals,
+      reachPercentage: totalUsers > 0 ? Math.round(((totalUsers - a._count.dismissals) / totalUsers) * 100) : 100
+    }));
+
+    res.json({
+      announcements: formattedAnnouncements,
+      total: formattedAnnouncements.length
+    });
+  } catch (error) {
+    console.error('Get announcements error:', error);
+    res.status(500).json({ message: 'Failed to fetch announcements' });
+  }
+});
+
+// Get single announcement
+router.get('/announcements/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const announcement = await prisma.platformAnnouncement.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: { dismissals: true }
+        }
+      }
+    });
+
+    if (!announcement) {
+      return res.status(404).json({ message: 'Announcement not found' });
+    }
+
+    res.json(announcement);
+  } catch (error) {
+    console.error('Get announcement error:', error);
+    res.status(500).json({ message: 'Failed to fetch announcement' });
+  }
+});
+
+// Create announcement
+router.post('/announcements', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const {
+      title,
+      content,
+      type = 'info',
+      targetPackages = [],
+      targetStatuses = [],
+      priority = 0,
+      scheduledAt,
+      expiresAt,
+      isDraft = true,
+      isSticky = false,
+      ctaText,
+      ctaLink
+    } = req.body;
+
+    if (!title || !content) {
+      return res.status(400).json({ message: 'Title and content are required' });
+    }
+
+    const announcement = await prisma.platformAnnouncement.create({
+      data: {
+        title,
+        content,
+        type,
+        targetPackages,
+        targetStatuses,
+        priority,
+        scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
+        expiresAt: expiresAt ? new Date(expiresAt) : null,
+        isDraft,
+        isSticky,
+        ctaText,
+        ctaLink,
+        createdBy: (req as any).platformAdmin?.id || 'system',
+        publishedAt: isDraft ? null : new Date()
+      }
+    });
+
+    res.status(201).json(announcement);
+  } catch (error) {
+    console.error('Create announcement error:', error);
+    res.status(500).json({ message: 'Failed to create announcement' });
+  }
+});
+
+// Update announcement
+router.put('/announcements/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      title,
+      content,
+      type,
+      targetPackages,
+      targetStatuses,
+      priority,
+      scheduledAt,
+      expiresAt,
+      isDraft,
+      isSticky,
+      ctaText,
+      ctaLink
+    } = req.body;
+
+    const existing = await prisma.platformAnnouncement.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ message: 'Announcement not found' });
+    }
+
+    const updateData: any = {
+      updatedBy: (req as any).platformAdmin?.id || 'system'
+    };
+
+    if (title !== undefined) updateData.title = title;
+    if (content !== undefined) updateData.content = content;
+    if (type !== undefined) updateData.type = type;
+    if (targetPackages !== undefined) updateData.targetPackages = targetPackages;
+    if (targetStatuses !== undefined) updateData.targetStatuses = targetStatuses;
+    if (priority !== undefined) updateData.priority = priority;
+    if (scheduledAt !== undefined) updateData.scheduledAt = scheduledAt ? new Date(scheduledAt) : null;
+    if (expiresAt !== undefined) updateData.expiresAt = expiresAt ? new Date(expiresAt) : null;
+    if (isDraft !== undefined) {
+      updateData.isDraft = isDraft;
+      // If publishing (isDraft changing from true to false), set publishedAt
+      if (existing.isDraft && !isDraft) {
+        updateData.publishedAt = new Date();
+      }
+    }
+    if (isSticky !== undefined) updateData.isSticky = isSticky;
+    if (ctaText !== undefined) updateData.ctaText = ctaText;
+    if (ctaLink !== undefined) updateData.ctaLink = ctaLink;
+
+    const announcement = await prisma.platformAnnouncement.update({
+      where: { id },
+      data: updateData
+    });
+
+    res.json(announcement);
+  } catch (error) {
+    console.error('Update announcement error:', error);
+    res.status(500).json({ message: 'Failed to update announcement' });
+  }
+});
+
+// Publish announcement
+router.post('/announcements/:id/publish', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const announcement = await prisma.platformAnnouncement.update({
+      where: { id },
+      data: {
+        isDraft: false,
+        publishedAt: new Date(),
+        updatedBy: (req as any).platformAdmin?.id || 'system'
+      }
+    });
+
+    res.json(announcement);
+  } catch (error) {
+    console.error('Publish announcement error:', error);
+    res.status(500).json({ message: 'Failed to publish announcement' });
+  }
+});
+
+// Unpublish announcement (return to draft)
+router.post('/announcements/:id/unpublish', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const announcement = await prisma.platformAnnouncement.update({
+      where: { id },
+      data: {
+        isDraft: true,
+        publishedAt: null,
+        updatedBy: (req as any).platformAdmin?.id || 'system'
+      }
+    });
+
+    res.json(announcement);
+  } catch (error) {
+    console.error('Unpublish announcement error:', error);
+    res.status(500).json({ message: 'Failed to unpublish announcement' });
+  }
+});
+
+// Delete announcement
+router.delete('/announcements/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    await prisma.platformAnnouncement.delete({ where: { id } });
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Delete announcement error:', error);
+    res.status(500).json({ message: 'Failed to delete announcement' });
+  }
+});
+
+// Get announcement statistics
+router.get('/announcements-stats', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const now = new Date();
+
+    const [total, published, drafts, scheduled, expired] = await Promise.all([
+      prisma.platformAnnouncement.count(),
+      prisma.platformAnnouncement.count({
+        where: { isDraft: false, publishedAt: { not: null } }
+      }),
+      prisma.platformAnnouncement.count({
+        where: { isDraft: true }
+      }),
+      prisma.platformAnnouncement.count({
+        where: {
+          isDraft: false,
+          publishedAt: null,
+          scheduledAt: { not: null, gt: now }
+        }
+      }),
+      prisma.platformAnnouncement.count({
+        where: { expiresAt: { lt: now } }
+      })
+    ]);
+
+    // Get dismissal stats for active announcements
+    const activeAnnouncements = await prisma.platformAnnouncement.findMany({
+      where: {
+        isDraft: false,
+        publishedAt: { not: null },
+        OR: [
+          { expiresAt: null },
+          { expiresAt: { gt: now } }
+        ]
+      },
+      include: {
+        _count: { select: { dismissals: true } }
+      }
+    });
+
+    const totalDismissals = activeAnnouncements.reduce((sum, a) => sum + a._count.dismissals, 0);
+    const totalUsers = await prisma.user.count();
+    const avgReachRate = activeAnnouncements.length > 0 && totalUsers > 0
+      ? Math.round(((totalUsers * activeAnnouncements.length - totalDismissals) / (totalUsers * activeAnnouncements.length)) * 100)
+      : 100;
+
+    res.json({
+      total,
+      published,
+      drafts,
+      scheduled,
+      expired,
+      active: published - expired,
+      avgReachRate,
+      totalDismissals
+    });
+  } catch (error) {
+    console.error('Get announcement stats error:', error);
+    res.status(500).json({ message: 'Failed to fetch announcement statistics' });
+  }
+});
+
+// Public endpoint - Get active announcements for users (requires user auth, not platform admin)
+router.get('/public/announcements', async (req: Request, res: Response) => {
+  try {
+    // This endpoint would typically check user's subscription package and status
+    // to filter announcements appropriately
+    const { userId, packageType, subscriptionStatus } = req.query;
+
+    const now = new Date();
+
+    const where: any = {
+      isDraft: false,
+      publishedAt: { not: null, lte: now },
+      OR: [
+        { expiresAt: null },
+        { expiresAt: { gt: now } }
+      ],
+      // Check scheduled announcements
+      AND: [
+        {
+          OR: [
+            { scheduledAt: null },
+            { scheduledAt: { lte: now } }
+          ]
+        }
+      ]
+    };
+
+    const announcements = await prisma.platformAnnouncement.findMany({
+      where,
+      orderBy: [
+        { isSticky: 'desc' },
+        { priority: 'desc' },
+        { publishedAt: 'desc' }
+      ],
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        type: true,
+        targetPackages: true,
+        targetStatuses: true,
+        isSticky: true,
+        ctaText: true,
+        ctaLink: true,
+        publishedAt: true
+      }
+    });
+
+    // Filter by package and status if provided
+    const filteredAnnouncements = announcements.filter(a => {
+      const packageMatch = a.targetPackages.length === 0 ||
+        (packageType && a.targetPackages.includes(packageType as string));
+      const statusMatch = a.targetStatuses.length === 0 ||
+        (subscriptionStatus && a.targetStatuses.includes(subscriptionStatus as string));
+      return packageMatch && statusMatch;
+    });
+
+    // If userId provided, filter out dismissed announcements
+    let finalAnnouncements = filteredAnnouncements;
+    if (userId) {
+      const dismissals = await prisma.announcementDismissal.findMany({
+        where: { userId: userId as string },
+        select: { announcementId: true }
+      });
+      const dismissedIds = new Set(dismissals.map(d => d.announcementId));
+      finalAnnouncements = filteredAnnouncements.filter(a => !dismissedIds.has(a.id));
+    }
+
+    res.json({
+      announcements: finalAnnouncements.map(({ targetPackages, targetStatuses, ...rest }) => rest)
+    });
+  } catch (error) {
+    console.error('Get public announcements error:', error);
+    res.status(500).json({ message: 'Failed to fetch announcements' });
+  }
+});
+
+// Dismiss announcement for user
+router.post('/public/announcements/:id/dismiss', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { userId } = req.body;
+
+    if (!userId) {
+      return res.status(400).json({ message: 'User ID is required' });
+    }
+
+    // Check if announcement exists
+    const announcement = await prisma.platformAnnouncement.findUnique({ where: { id } });
+    if (!announcement) {
+      return res.status(404).json({ message: 'Announcement not found' });
+    }
+
+    // Create dismissal (upsert to handle duplicates)
+    await prisma.announcementDismissal.upsert({
+      where: {
+        announcementId_userId: {
+          announcementId: id,
+          userId
+        }
+      },
+      update: {},
+      create: {
+        announcementId: id,
+        userId
+      }
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Dismiss announcement error:', error);
+    res.status(500).json({ message: 'Failed to dismiss announcement' });
+  }
+});
+
+// ============================================================
+// Email Tools
+// ============================================================
+
+// Get email templates
+router.get('/email/templates', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    // Return mock templates for now - in production would come from database
+    const templates = [
+      {
+        id: '1',
+        name: 'Welcome Email',
+        subject: 'Welcome to AuditAI!',
+        body: `<h1>Welcome to AuditAI!</h1>
+<p>Hi {{user_name}},</p>
+<p>Thank you for joining AuditAI. We're excited to help you streamline your AI compliance audits.</p>
+<p>Get started by:</p>
+<ul>
+<li>Creating your first AI system</li>
+<li>Running a compliance audit</li>
+<li>Exploring our risk management tools</li>
+</ul>
+<p>Best regards,<br>The AuditAI Team</p>`,
+        variables: ['user_name', 'organization_name'],
+        category: 'onboarding',
+        isActive: true,
+        createdAt: '2025-01-01T00:00:00Z',
+        updatedAt: '2025-01-01T00:00:00Z',
+      },
+      {
+        id: '2',
+        name: 'Trial Expiring',
+        subject: 'Your AuditAI trial expires in {{days_left}} days',
+        body: `<h1>Your Trial is Ending Soon</h1>
+<p>Hi {{user_name}},</p>
+<p>Your AuditAI trial will expire in {{days_left}} days. Don't lose access to your compliance data!</p>
+<p>Upgrade now to continue:</p>
+<ul>
+<li>All your audits and evidence</li>
+<li>Risk assessments and reports</li>
+<li>Team collaboration features</li>
+</ul>
+<p><a href="{{upgrade_url}}">Upgrade Now</a></p>
+<p>Best regards,<br>The AuditAI Team</p>`,
+        variables: ['user_name', 'days_left', 'upgrade_url'],
+        category: 'billing',
+        isActive: true,
+        createdAt: '2025-01-01T00:00:00Z',
+        updatedAt: '2025-01-01T00:00:00Z',
+      },
+      {
+        id: '3',
+        name: 'Payment Failed',
+        subject: 'Action Required: Payment Failed',
+        body: `<h1>Payment Failed</h1>
+<p>Hi {{user_name}},</p>
+<p>We were unable to process your payment for {{organization_name}}.</p>
+<p>Please update your payment method to avoid service interruption.</p>
+<p><a href="{{billing_url}}">Update Payment Method</a></p>
+<p>Best regards,<br>The AuditAI Team</p>`,
+        variables: ['user_name', 'organization_name', 'billing_url'],
+        category: 'billing',
+        isActive: true,
+        createdAt: '2025-01-01T00:00:00Z',
+        updatedAt: '2025-01-01T00:00:00Z',
+      },
+      {
+        id: '4',
+        name: 'New Feature Announcement',
+        subject: 'New Feature: {{feature_name}}',
+        body: `<h1>Introducing {{feature_name}}</h1>
+<p>Hi {{user_name}},</p>
+<p>We're excited to announce our latest feature: {{feature_name}}!</p>
+<p>{{feature_description}}</p>
+<p><a href="{{feature_url}}">Learn More</a></p>
+<p>Best regards,<br>The AuditAI Team</p>`,
+        variables: ['user_name', 'feature_name', 'feature_description', 'feature_url'],
+        category: 'marketing',
+        isActive: true,
+        createdAt: '2025-01-01T00:00:00Z',
+        updatedAt: '2025-01-01T00:00:00Z',
+      },
+      {
+        id: '5',
+        name: 'Maintenance Notice',
+        subject: 'Scheduled Maintenance: {{maintenance_date}}',
+        body: `<h1>Scheduled Maintenance</h1>
+<p>Hi {{user_name}},</p>
+<p>We will be performing scheduled maintenance on {{maintenance_date}} from {{start_time}} to {{end_time}} UTC.</p>
+<p>During this time, the platform may be temporarily unavailable.</p>
+<p>We apologize for any inconvenience.</p>
+<p>Best regards,<br>The AuditAI Team</p>`,
+        variables: ['user_name', 'maintenance_date', 'start_time', 'end_time'],
+        category: 'system',
+        isActive: true,
+        createdAt: '2025-01-01T00:00:00Z',
+        updatedAt: '2025-01-01T00:00:00Z',
+      },
+    ];
+
+    res.json({ templates });
+  } catch (error) {
+    console.error('Get email templates error:', error);
+    res.status(500).json({ message: 'Failed to fetch email templates' });
+  }
+});
+
+// Create email template
+router.post('/email/templates', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { name, subject, body, variables, category } = req.body;
+
+    if (!name || !subject || !body) {
+      return res.status(400).json({ message: 'Name, subject, and body are required' });
+    }
+
+    // In production, save to database
+    const template = {
+      id: String(Date.now()),
+      name,
+      subject,
+      body,
+      variables: variables || [],
+      category: category || 'general',
+      isActive: true,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    res.status(201).json(template);
+  } catch (error) {
+    console.error('Create email template error:', error);
+    res.status(500).json({ message: 'Failed to create email template' });
+  }
+});
+
+// Update email template
+router.put('/email/templates/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { name, subject, body, variables, category, isActive } = req.body;
+
+    // In production, update in database
+    const template = {
+      id,
+      name,
+      subject,
+      body,
+      variables: variables || [],
+      category: category || 'general',
+      isActive: isActive !== undefined ? isActive : true,
+      updatedAt: new Date().toISOString(),
+    };
+
+    res.json(template);
+  } catch (error) {
+    console.error('Update email template error:', error);
+    res.status(500).json({ message: 'Failed to update email template' });
+  }
+});
+
+// Delete email template
+router.delete('/email/templates/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    // In production, delete from database
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Delete email template error:', error);
+    res.status(500).json({ message: 'Failed to delete email template' });
+  }
+});
+
+// Send email to organization
+router.post('/email/send-to-org', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { organizationId, subject, body, templateId, variables } = req.body;
+
+    if (!organizationId || (!body && !templateId)) {
+      return res.status(400).json({ message: 'Organization ID and content (body or templateId) are required' });
+    }
+
+    // Get organization users
+    const users = await prisma.user.findMany({
+      where: { organizationId },
+      select: { id: true, email: true, fullName: true }
+    });
+
+    if (users.length === 0) {
+      return res.status(404).json({ message: 'No users found in organization' });
+    }
+
+    // In production, queue emails for sending
+    // For now, simulate sending
+    const emailRecord = {
+      id: String(Date.now()),
+      type: 'organization',
+      targetId: organizationId,
+      subject,
+      recipientCount: users.length,
+      status: 'queued',
+      sentAt: null,
+      deliveredCount: 0,
+      failedCount: 0,
+      openedCount: 0,
+      createdAt: new Date().toISOString(),
+      createdBy: (req as any).platformAdmin?.id || 'system',
+    };
+
+    res.json({
+      message: `Email queued for ${users.length} recipients`,
+      emailRecord,
+    });
+  } catch (error) {
+    console.error('Send to org error:', error);
+    res.status(500).json({ message: 'Failed to send email' });
+  }
+});
+
+// Send bulk email to segment
+router.post('/email/send-bulk', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const {
+      subject,
+      body,
+      templateId,
+      variables,
+      targetPackages,
+      targetStatuses,
+      targetCountries,
+      excludeRecentlyEmailed,
+    } = req.body;
+
+    if (!subject || (!body && !templateId)) {
+      return res.status(400).json({ message: 'Subject and content (body or templateId) are required' });
+    }
+
+    // Build query for target users
+    const orgWhere: any = {};
+
+    if (targetPackages && targetPackages.length > 0) {
+      orgWhere.subscription = {
+        package: { in: targetPackages }
+      };
+    }
+
+    if (targetStatuses && targetStatuses.length > 0) {
+      orgWhere.subscription = {
+        ...orgWhere.subscription,
+        status: { in: targetStatuses }
+      };
+    }
+
+    if (targetCountries && targetCountries.length > 0) {
+      orgWhere.country = { in: targetCountries };
+    }
+
+    // Get matching organizations
+    const orgs = await prisma.organization.findMany({
+      where: orgWhere,
+      include: {
+        users: {
+          select: { id: true, email: true, fullName: true }
+        }
+      }
+    });
+
+    const allUsers = orgs.flatMap(org => org.users);
+    const uniqueUsers = [...new Map(allUsers.map(u => [u.email, u])).values()];
+
+    if (uniqueUsers.length === 0) {
+      return res.status(404).json({ message: 'No users match the criteria' });
+    }
+
+    // In production, queue emails for batch sending
+    const emailRecord = {
+      id: String(Date.now()),
+      type: 'bulk',
+      subject,
+      recipientCount: uniqueUsers.length,
+      organizationCount: orgs.length,
+      targetPackages: targetPackages || [],
+      targetStatuses: targetStatuses || [],
+      status: 'queued',
+      sentAt: null,
+      deliveredCount: 0,
+      failedCount: 0,
+      openedCount: 0,
+      createdAt: new Date().toISOString(),
+      createdBy: (req as any).platformAdmin?.id || 'system',
+    };
+
+    res.json({
+      message: `Bulk email queued for ${uniqueUsers.length} recipients across ${orgs.length} organizations`,
+      emailRecord,
+    });
+  } catch (error) {
+    console.error('Send bulk email error:', error);
+    res.status(500).json({ message: 'Failed to send bulk email' });
+  }
+});
+
+// Get email history
+router.get('/email/history', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { type, status, page = '1', limit = '20' } = req.query;
+
+    // Return mock history - in production would come from database
+    const mockHistory = [
+      {
+        id: '1',
+        type: 'bulk',
+        subject: 'New Feature: Advanced Reports',
+        recipientCount: 150,
+        organizationCount: 34,
+        status: 'delivered',
+        sentAt: new Date(Date.now() - 86400000).toISOString(),
+        deliveredCount: 145,
+        failedCount: 5,
+        openedCount: 89,
+        openRate: 61.4,
+        createdAt: new Date(Date.now() - 86400000).toISOString(),
+        createdBy: 'admin',
+      },
+      {
+        id: '2',
+        type: 'organization',
+        subject: 'Your subscription has been upgraded',
+        recipientCount: 5,
+        organizationCount: 1,
+        organizationName: 'Acme Corp',
+        status: 'delivered',
+        sentAt: new Date(Date.now() - 172800000).toISOString(),
+        deliveredCount: 5,
+        failedCount: 0,
+        openedCount: 4,
+        openRate: 80.0,
+        createdAt: new Date(Date.now() - 172800000).toISOString(),
+        createdBy: 'admin',
+      },
+      {
+        id: '3',
+        type: 'bulk',
+        subject: 'Scheduled Maintenance Notice',
+        recipientCount: 200,
+        organizationCount: 40,
+        status: 'delivered',
+        sentAt: new Date(Date.now() - 604800000).toISOString(),
+        deliveredCount: 195,
+        failedCount: 5,
+        openedCount: 120,
+        openRate: 61.5,
+        createdAt: new Date(Date.now() - 604800000).toISOString(),
+        createdBy: 'admin',
+      },
+    ];
+
+    // Filter by type and status if provided
+    let filtered = mockHistory;
+    if (type && type !== 'all') {
+      filtered = filtered.filter(e => e.type === type);
+    }
+    if (status && status !== 'all') {
+      filtered = filtered.filter(e => e.status === status);
+    }
+
+    res.json({
+      emails: filtered,
+      total: filtered.length,
+      page: parseInt(page as string),
+      totalPages: 1,
+    });
+  } catch (error) {
+    console.error('Get email history error:', error);
+    res.status(500).json({ message: 'Failed to fetch email history' });
+  }
+});
+
+// Get email statistics
+router.get('/email/stats', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    // Return mock stats - in production would be calculated from actual data
+    res.json({
+      totalSent: 355,
+      totalDelivered: 345,
+      totalFailed: 10,
+      totalOpened: 213,
+      deliveryRate: 97.2,
+      openRate: 61.7,
+      lastWeek: {
+        sent: 150,
+        delivered: 145,
+        opened: 89,
+      },
+      lastMonth: {
+        sent: 355,
+        delivered: 345,
+        opened: 213,
+      },
+      byCategory: [
+        { category: 'billing', count: 50, openRate: 75.0 },
+        { category: 'marketing', count: 200, openRate: 55.0 },
+        { category: 'system', count: 80, openRate: 70.0 },
+        { category: 'onboarding', count: 25, openRate: 85.0 },
+      ],
+    });
+  } catch (error) {
+    console.error('Get email stats error:', error);
+    res.status(500).json({ message: 'Failed to fetch email statistics' });
+  }
+});
+
+// Get single email details
+router.get('/email/history/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    // Return mock detail - in production would fetch from database
+    res.json({
+      id,
+      type: 'bulk',
+      subject: 'New Feature: Advanced Reports',
+      body: '<h1>Introducing Advanced Reports!</h1><p>...</p>',
+      recipientCount: 150,
+      organizationCount: 34,
+      status: 'delivered',
+      sentAt: new Date(Date.now() - 86400000).toISOString(),
+      deliveredCount: 145,
+      failedCount: 5,
+      openedCount: 89,
+      openRate: 61.4,
+      clickCount: 45,
+      clickRate: 31.0,
+      bounceCount: 3,
+      unsubscribeCount: 2,
+      createdAt: new Date(Date.now() - 86400000).toISOString(),
+      createdBy: 'admin',
+      recipients: [
+        { email: 'user1@example.com', status: 'delivered', openedAt: new Date().toISOString() },
+        { email: 'user2@example.com', status: 'delivered', openedAt: null },
+        { email: 'user3@example.com', status: 'failed', error: 'Mailbox not found' },
+      ],
+    });
+  } catch (error) {
+    console.error('Get email detail error:', error);
+    res.status(500).json({ message: 'Failed to fetch email details' });
+  }
+});
+
+// ============================================================
+// Support Integration
+// ============================================================
+
+// Get support tickets
+router.get('/support/tickets', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { status, priority, assignedTo, page = '1', limit = '20' } = req.query;
+
+    // Mock support tickets - in production would come from support system integration
+    const mockTickets = [
+      {
+        id: 'TKT-001',
+        subject: 'Cannot upload evidence files',
+        description: 'Getting an error when trying to upload PDF files as evidence for audit.',
+        status: 'open',
+        priority: 'high',
+        category: 'technical',
+        organizationId: 'org-1',
+        organizationName: 'Acme Corp',
+        userId: 'user-1',
+        userName: 'John Smith',
+        userEmail: 'john@acme.com',
+        assignedTo: null,
+        assignedToName: null,
+        createdAt: new Date(Date.now() - 3600000).toISOString(),
+        updatedAt: new Date(Date.now() - 1800000).toISOString(),
+        responseCount: 2,
+        lastResponse: new Date(Date.now() - 1800000).toISOString(),
+      },
+      {
+        id: 'TKT-002',
+        subject: 'Billing question about Enterprise plan',
+        description: 'We want to upgrade to Enterprise but have questions about pricing.',
+        status: 'pending',
+        priority: 'medium',
+        category: 'billing',
+        organizationId: 'org-2',
+        organizationName: 'TechStart Inc',
+        userId: 'user-2',
+        userName: 'Sarah Johnson',
+        userEmail: 'sarah@techstart.com',
+        assignedTo: 'admin-1',
+        assignedToName: 'Platform Admin',
+        createdAt: new Date(Date.now() - 86400000).toISOString(),
+        updatedAt: new Date(Date.now() - 43200000).toISOString(),
+        responseCount: 3,
+        lastResponse: new Date(Date.now() - 43200000).toISOString(),
+      },
+      {
+        id: 'TKT-003',
+        subject: 'Feature request: Custom audit templates',
+        description: 'Would like the ability to create custom audit templates for our specific compliance needs.',
+        status: 'closed',
+        priority: 'low',
+        category: 'feature_request',
+        organizationId: 'org-3',
+        organizationName: 'DataSecure Ltd',
+        userId: 'user-3',
+        userName: 'Mike Chen',
+        userEmail: 'mike@datasecure.com',
+        assignedTo: 'admin-1',
+        assignedToName: 'Platform Admin',
+        createdAt: new Date(Date.now() - 604800000).toISOString(),
+        updatedAt: new Date(Date.now() - 172800000).toISOString(),
+        responseCount: 5,
+        lastResponse: new Date(Date.now() - 172800000).toISOString(),
+        resolution: 'Added to roadmap for Q2 2026',
+      },
+      {
+        id: 'TKT-004',
+        subject: 'Login issues after password reset',
+        description: 'User cannot log in after resetting password. Getting invalid credentials error.',
+        status: 'open',
+        priority: 'urgent',
+        category: 'technical',
+        organizationId: 'org-4',
+        organizationName: 'FinanceHub',
+        userId: 'user-4',
+        userName: 'Emily Brown',
+        userEmail: 'emily@financehub.com',
+        assignedTo: null,
+        assignedToName: null,
+        createdAt: new Date(Date.now() - 7200000).toISOString(),
+        updatedAt: new Date(Date.now() - 7200000).toISOString(),
+        responseCount: 0,
+        lastResponse: null,
+      },
+      {
+        id: 'TKT-005',
+        subject: 'Integration with Jira',
+        description: 'Is there an API or integration available for syncing audit findings with Jira?',
+        status: 'pending',
+        priority: 'medium',
+        category: 'integration',
+        organizationId: 'org-5',
+        organizationName: 'CloudOps',
+        userId: 'user-5',
+        userName: 'Alex Wilson',
+        userEmail: 'alex@cloudops.com',
+        assignedTo: 'admin-1',
+        assignedToName: 'Platform Admin',
+        createdAt: new Date(Date.now() - 259200000).toISOString(),
+        updatedAt: new Date(Date.now() - 86400000).toISOString(),
+        responseCount: 4,
+        lastResponse: new Date(Date.now() - 86400000).toISOString(),
+      },
+    ];
+
+    // Filter tickets
+    let filtered = mockTickets;
+    if (status && status !== 'all') {
+      filtered = filtered.filter(t => t.status === status);
+    }
+    if (priority && priority !== 'all') {
+      filtered = filtered.filter(t => t.priority === priority);
+    }
+    if (assignedTo === 'unassigned') {
+      filtered = filtered.filter(t => !t.assignedTo);
+    } else if (assignedTo && assignedTo !== 'all') {
+      filtered = filtered.filter(t => t.assignedTo === assignedTo);
+    }
+
+    res.json({
+      tickets: filtered,
+      total: filtered.length,
+      page: parseInt(page as string),
+      totalPages: 1,
+    });
+  } catch (error) {
+    console.error('Get support tickets error:', error);
+    res.status(500).json({ message: 'Failed to fetch support tickets' });
+  }
+});
+
+// Get single ticket
+router.get('/support/tickets/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    // Mock ticket detail
+    res.json({
+      id,
+      subject: 'Cannot upload evidence files',
+      description: 'Getting an error when trying to upload PDF files as evidence for audit. The file is under 10MB and is a valid PDF.',
+      status: 'open',
+      priority: 'high',
+      category: 'technical',
+      organizationId: 'org-1',
+      organizationName: 'Acme Corp',
+      userId: 'user-1',
+      userName: 'John Smith',
+      userEmail: 'john@acme.com',
+      assignedTo: null,
+      assignedToName: null,
+      createdAt: new Date(Date.now() - 3600000).toISOString(),
+      updatedAt: new Date(Date.now() - 1800000).toISOString(),
+      messages: [
+        {
+          id: 'msg-1',
+          content: 'Getting an error when trying to upload PDF files as evidence for audit. The file is under 10MB and is a valid PDF.',
+          isInternal: false,
+          authorType: 'user',
+          authorName: 'John Smith',
+          authorEmail: 'john@acme.com',
+          createdAt: new Date(Date.now() - 3600000).toISOString(),
+        },
+        {
+          id: 'msg-2',
+          content: 'Thank you for reporting this issue. Can you please provide the exact error message you are seeing?',
+          isInternal: false,
+          authorType: 'admin',
+          authorName: 'Support Team',
+          createdAt: new Date(Date.now() - 3000000).toISOString(),
+        },
+        {
+          id: 'msg-3',
+          content: '[Internal] Checked logs - seeing 413 errors. May be nginx config issue.',
+          isInternal: true,
+          authorType: 'admin',
+          authorName: 'Platform Admin',
+          createdAt: new Date(Date.now() - 2400000).toISOString(),
+        },
+        {
+          id: 'msg-4',
+          content: 'The error says "Request Entity Too Large" even though my file is only 5MB.',
+          isInternal: false,
+          authorType: 'user',
+          authorName: 'John Smith',
+          authorEmail: 'john@acme.com',
+          createdAt: new Date(Date.now() - 1800000).toISOString(),
+        },
+      ],
+      internalNotes: [
+        {
+          id: 'note-1',
+          content: 'Escalated to engineering team. Likely nginx configuration issue.',
+          authorName: 'Platform Admin',
+          createdAt: new Date(Date.now() - 2400000).toISOString(),
+        },
+      ],
+    });
+  } catch (error) {
+    console.error('Get ticket detail error:', error);
+    res.status(500).json({ message: 'Failed to fetch ticket details' });
+  }
+});
+
+// Assign ticket to admin
+router.post('/support/tickets/:id/assign', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { adminId } = req.body;
+
+    // In production, update the ticket assignment
+    res.json({
+      success: true,
+      message: adminId ? 'Ticket assigned successfully' : 'Ticket unassigned',
+      ticketId: id,
+      assignedTo: adminId || null,
+    });
+  } catch (error) {
+    console.error('Assign ticket error:', error);
+    res.status(500).json({ message: 'Failed to assign ticket' });
+  }
+});
+
+// Update ticket status
+router.patch('/support/tickets/:id/status', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { status, resolution } = req.body;
+
+    if (!['open', 'pending', 'closed'].includes(status)) {
+      return res.status(400).json({ message: 'Invalid status' });
+    }
+
+    res.json({
+      success: true,
+      ticketId: id,
+      status,
+      resolution: status === 'closed' ? resolution : null,
+    });
+  } catch (error) {
+    console.error('Update ticket status error:', error);
+    res.status(500).json({ message: 'Failed to update ticket status' });
+  }
+});
+
+// Add reply to ticket
+router.post('/support/tickets/:id/reply', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { content, isInternal } = req.body;
+
+    if (!content) {
+      return res.status(400).json({ message: 'Content is required' });
+    }
+
+    const message = {
+      id: String(Date.now()),
+      ticketId: id,
+      content,
+      isInternal: isInternal || false,
+      authorType: 'admin',
+      authorName: (req as any).platformAdmin?.fullName || 'Platform Admin',
+      createdAt: new Date().toISOString(),
+    };
+
+    res.status(201).json(message);
+  } catch (error) {
+    console.error('Add reply error:', error);
+    res.status(500).json({ message: 'Failed to add reply' });
+  }
+});
+
+// Add internal note to organization
+router.post('/support/organizations/:id/notes', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { content } = req.body;
+
+    if (!content) {
+      return res.status(400).json({ message: 'Content is required' });
+    }
+
+    // In production, save to database
+    const note = {
+      id: String(Date.now()),
+      organizationId: id,
+      content,
+      authorName: (req as any).platformAdmin?.fullName || 'Platform Admin',
+      createdAt: new Date().toISOString(),
+    };
+
+    res.status(201).json(note);
+  } catch (error) {
+    console.error('Add internal note error:', error);
+    res.status(500).json({ message: 'Failed to add internal note' });
+  }
+});
+
+// Get internal notes for organization
+router.get('/support/organizations/:id/notes', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    // Mock notes - in production would come from database
+    const notes = [
+      {
+        id: 'note-1',
+        organizationId: id,
+        content: 'Customer is interested in Enterprise upgrade. Follow up next week.',
+        authorName: 'Platform Admin',
+        createdAt: new Date(Date.now() - 86400000).toISOString(),
+      },
+      {
+        id: 'note-2',
+        organizationId: id,
+        content: 'Had a call with their team. They have specific compliance requirements for healthcare.',
+        authorName: 'Platform Admin',
+        createdAt: new Date(Date.now() - 172800000).toISOString(),
+      },
+    ];
+
+    res.json({ notes });
+  } catch (error) {
+    console.error('Get internal notes error:', error);
+    res.status(500).json({ message: 'Failed to fetch internal notes' });
+  }
+});
+
+// Get support metrics/stats
+router.get('/support/stats', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    res.json({
+      totalTickets: 127,
+      openTickets: 23,
+      pendingTickets: 15,
+      closedTickets: 89,
+      avgResponseTime: '2.5 hours',
+      avgResolutionTime: '18 hours',
+      ticketsByPriority: {
+        urgent: 3,
+        high: 8,
+        medium: 12,
+        low: 15,
+      },
+      ticketsByCategory: {
+        technical: 45,
+        billing: 28,
+        feature_request: 22,
+        integration: 18,
+        general: 14,
+      },
+      ticketsTrend: [
+        { date: '2026-01-04', opened: 5, closed: 8 },
+        { date: '2026-01-05', opened: 3, closed: 4 },
+        { date: '2026-01-06', opened: 7, closed: 5 },
+        { date: '2026-01-07', opened: 4, closed: 6 },
+        { date: '2026-01-08', opened: 6, closed: 7 },
+        { date: '2026-01-09', opened: 8, closed: 5 },
+        { date: '2026-01-10', opened: 4, closed: 3 },
+      ],
+      satisfactionScore: 4.6,
+      satisfactionResponses: 85,
+      topAgents: [
+        { name: 'Platform Admin', resolved: 45, avgTime: '1.8 hours' },
+        { name: 'Support Agent 1', resolved: 32, avgTime: '2.2 hours' },
+        { name: 'Support Agent 2', resolved: 28, avgTime: '3.1 hours' },
+      ],
+    });
+  } catch (error) {
+    console.error('Get support stats error:', error);
+    res.status(500).json({ message: 'Failed to fetch support statistics' });
+  }
+});
+
+// Get list of admins for assignment
+router.get('/support/admins', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admins = await prisma.platformAdmin.findMany({
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+      },
+    });
+
+    res.json({ admins });
+  } catch (error) {
+    console.error('Get admins error:', error);
+    res.status(500).json({ message: 'Failed to fetch admins' });
+  }
+});
+
 export default router;

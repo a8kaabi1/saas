@@ -1653,3 +1653,43 @@ model RemediationPlan {
   @@index([riskId])
   @@map("remediation_plans")
 }
+
+// Platform-wide announcements system
+model PlatformAnnouncement {
+  id            String    @id @default(uuid())
+  title         String
+  content       String    @db.Text
+  type          String    @default("info") // info, warning, success, critical
+  targetPackages String[] @map("target_packages") // ["Essential", "Professional", "Enterprise"] or empty for all
+  targetStatuses String[] @map("target_statuses") // ["trial", "active", "suspended"] or empty for all
+  priority      Int       @default(0) // Higher = more important
+  scheduledAt   DateTime? @map("scheduled_at") // When to publish, null = immediate
+  publishedAt   DateTime? @map("published_at") // Actual publish time
+  expiresAt     DateTime? @map("expires_at") // When to hide
+  isDraft       Boolean   @default(true) @map("is_draft")
+  isSticky      Boolean   @default(false) @map("is_sticky") // Pin to top
+  ctaText       String?   @map("cta_text") // Call to action button text
+  ctaLink       String?   @map("cta_link") // Call to action button link
+  createdBy     String    @map("created_by") // Platform admin ID who created
+  updatedBy     String?   @map("updated_by") // Platform admin ID who last updated
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  dismissals AnnouncementDismissal[]
+
+  @@index([isDraft, scheduledAt])
+  @@index([publishedAt, expiresAt])
+  @@map("platform_announcements")
+}
+
+model AnnouncementDismissal {
+  id             String   @id @default(uuid())
+  announcementId String   @map("announcement_id")
+  userId         String   @map("user_id")
+  dismissedAt    DateTime @default(now()) @map("dismissed_at")
+
+  announcement PlatformAnnouncement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@map("announcement_dismissals")
+}

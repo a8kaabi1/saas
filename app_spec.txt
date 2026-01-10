@@ -1538,3 +1538,172 @@
     </design_polish>
   </success_criteria>
 </project_specification>
+
+<!-- PLATFORM ADMIN V2 ENHANCEMENT SPEC -->
+<platform_admin_v2>
+  <overview>
+    Enhanced Platform Admin console for managing all aspects of the AuditAI platform,
+    providing super-admin capabilities for organizations, users, subscriptions, and system operations.
+  </overview>
+
+  <phase_1_critical_fixes>
+    <organization_detail_page>
+      - Full organization profile view
+      - Subscription history timeline
+      - All users in organization (searchable list)
+      - Audit history and statistics
+      - AI credits usage breakdown by month
+      - Quick actions (edit, suspend, impersonate)
+    </organization_detail_page>
+    <user_detail_page>
+      - Complete user profile
+      - Activity log viewer (recent 100 entries)
+      - Session history
+      - Permission summary
+      - Organization association
+      - Quick actions (reset password, disable, transfer)
+    </user_detail_page>
+    <account_status_fix>
+      - Add proper isActive field to User model
+      - Migrate from emailVerified workaround
+      - Update all status checks in backend
+      - Update UI toggle functionality
+    </account_status_fix>
+  </phase_1_critical_fixes>
+
+  <phase_2_admin_operations>
+    <organization_crud>
+      - Create organization (with initial admin user)
+      - Edit organization details (name, industry, country, etc.)
+      - Archive/delete organization (soft delete with data retention)
+      - Bulk operations (export list, mass email)
+    </organization_crud>
+    <user_management>
+      - Create user directly (bypass invitation flow)
+      - Bulk import users via CSV
+      - Transfer user between organizations
+      - Force logout (invalidate all sessions)
+      - Password reset without email
+    </user_management>
+    <subscription_controls>
+      - Manual status override (force active, cancel, suspend)
+      - AI credit adjustments (add/remove with reason)
+      - Invoice management (mark paid, void, refund)
+      - Package change with proration
+    </subscription_controls>
+  </phase_2_admin_operations>
+
+  <phase_3_security_audit>
+    <audit_trail>
+      - Log all platform admin actions
+      - Searchable audit log page
+      - Filter by admin, action type, date range
+      - Export audit logs (CSV, JSON)
+      - Retention: 2 years minimum
+    </audit_trail>
+    <impersonation>
+      - Audit log entry for each impersonation
+      - Visual banner when impersonating
+      - One-click exit impersonation
+      - Maximum session duration: 1 hour
+      - Require reason for impersonation
+    </impersonation>
+    <security>
+      - Rate limiting: 100 requests/minute per admin
+      - Two-factor authentication (TOTP)
+      - IP whitelist option
+      - Session management (view/revoke active sessions)
+      - Login alerts for new devices
+    </security>
+  </phase_3_security_audit>
+
+  <phase_4_analytics>
+    <revenue>
+      - MRR (Monthly Recurring Revenue) tracking
+      - Churn rate by month
+      - Revenue by package breakdown
+      - Growth projections
+      - Cohort analysis
+    </revenue>
+    <usage>
+      - Per-organization usage breakdown
+      - Feature adoption metrics
+      - API usage patterns
+      - Peak usage times (heatmap)
+      - Active user trends
+    </usage>
+    <export>
+      - CSV export for all data tables
+      - PDF report generation
+      - Scheduled reports (weekly, monthly)
+      - Custom date range selection
+    </export>
+  </phase_4_analytics>
+
+  <phase_5_communication>
+    <announcements>
+      - Create platform announcements
+      - Target by package type or status
+      - Schedule future announcements
+      - Template library
+      - Dismissible vs persistent
+    </announcements>
+    <email>
+      - Send email to specific organization
+      - Bulk email to segment
+      - Email template management
+      - Delivery tracking and stats
+    </email>
+    <support>
+      - View support tickets (if integrated)
+      - Internal notes on organizations
+      - Assign tickets to admins
+      - Support metrics dashboard
+    </support>
+  </phase_5_communication>
+
+  <phase_6_system_ops>
+    <health>
+      - Configurable alerts (email, Slack)
+      - Historical health data (7-day graphs)
+      - Component-level monitoring
+      - Error log viewer (last 1000 errors)
+      - Uptime tracking
+    </health>
+    <maintenance>
+      - Clear cache functionality
+      - Background job management
+      - Feature flags management
+      - Database maintenance tasks
+    </maintenance>
+    <configuration>
+      - Platform settings page
+      - Package configuration editor
+      - Framework management (add/edit/disable)
+      - Email template editor
+    </configuration>
+  </phase_6_system_ops>
+
+  <phase_7_multi_admin>
+    <admin_management>
+      - Create additional platform admins
+      - Admin roles: super_admin, support, billing, readonly
+      - Permission matrix by role
+      - Admin activity tracking
+    </admin_management>
+    <collaboration>
+      - Internal notes on any entity
+      - Task assignments between admins
+      - Handoff notes for support cases
+    </collaboration>
+  </phase_7_multi_admin>
+
+  <database_changes>
+    - platform_admin_audit_logs table
+    - platform_announcements table
+    - platform_settings table (key-value)
+    - platform_admin_roles table
+    - Add isActive Boolean to users table
+    - Add notes Text to organizations table
+  </database_changes>
+</platform_admin_v2>
