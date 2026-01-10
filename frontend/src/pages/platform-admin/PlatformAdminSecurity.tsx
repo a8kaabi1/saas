@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
 interface SecurityOverview {
   totpEnabled: boolean;
   totpVerifiedAt: string | null;
@@ -60,7 +62,7 @@ export default function PlatformAdminSecurity() {
 
   const fetchOverview = async () => {
     try {
-      const response = await fetch('/api/platform-admin/security/overview', {
+      const response = await fetch(`${API_URL}/api/platform-admin/security/overview`, {
         headers: getAuthHeaders(),
       });
       if (!response.ok) {
@@ -81,7 +83,7 @@ export default function PlatformAdminSecurity() {
 
   const fetchIpWhitelist = async () => {
     try {
-      const response = await fetch('/api/platform-admin/security/ip-whitelist', {
+      const response = await fetch(`${API_URL}/api/platform-admin/security/ip-whitelist`, {
         headers: getAuthHeaders(),
       });
       if (response.ok) {
@@ -96,7 +98,7 @@ export default function PlatformAdminSecurity() {
   const fetchSessions = async () => {
     setSessionsLoading(true);
     try {
-      const response = await fetch('/api/platform-admin/security/sessions', {
+      const response = await fetch(`${API_URL}/api/platform-admin/security/sessions`, {
         headers: getAuthHeaders(),
       });
       if (response.ok) {
@@ -120,7 +122,7 @@ export default function PlatformAdminSecurity() {
     setTotpLoading(true);
     setTotpError(null);
     try {
-      const response = await fetch('/api/platform-admin/security/totp/enable', {
+      const response = await fetch(`${API_URL}/api/platform-admin/security/totp/enable`, {
         method: 'POST',
         headers: getAuthHeaders(),
       });
@@ -145,7 +147,7 @@ export default function PlatformAdminSecurity() {
     setTotpLoading(true);
     setTotpError(null);
     try {
-      const response = await fetch('/api/platform-admin/security/totp/verify', {
+      const response = await fetch(`${API_URL}/api/platform-admin/security/totp/verify`, {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({ code: totpCode }),
@@ -172,7 +174,7 @@ export default function PlatformAdminSecurity() {
     setTotpLoading(true);
     setTotpError(null);
     try {
-      const response = await fetch('/api/platform-admin/security/totp/disable', {
+      const response = await fetch(`${API_URL}/api/platform-admin/security/totp/disable`, {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({ code: disable2FACode }),
@@ -201,7 +203,7 @@ export default function PlatformAdminSecurity() {
     setIpError(null);
     try {
       const updatedList = [...ipWhitelist, newIp.trim()];
-      const response = await fetch('/api/platform-admin/security/ip-whitelist', {
+      const response = await fetch(`${API_URL}/api/platform-admin/security/ip-whitelist`, {
         method: 'PUT',
         headers: getAuthHeaders(),
         body: JSON.stringify({ ipWhitelist: updatedList }),
@@ -226,7 +228,7 @@ export default function PlatformAdminSecurity() {
     setIpError(null);
     try {
       const updatedList = ipWhitelist.filter(i => i !== ip);
-      const response = await fetch('/api/platform-admin/security/ip-whitelist', {
+      const response = await fetch(`${API_URL}/api/platform-admin/security/ip-whitelist`, {
         method: 'PUT',
         headers: getAuthHeaders(),
         body: JSON.stringify({ ipWhitelist: updatedList }),
@@ -248,7 +250,7 @@ export default function PlatformAdminSecurity() {
   // Session Functions
   const revokeSession = async (sessionId: string) => {
     try {
-      const response = await fetch(`/api/platform-admin/security/sessions/${sessionId}`, {
+      const response = await fetch(`${API_URL}/api/platform-admin/security/sessions/${sessionId}`, {
         method: 'DELETE',
         headers: getAuthHeaders(),
       });
@@ -267,7 +269,7 @@ export default function PlatformAdminSecurity() {
       return;
     }
     try {
-      const response = await fetch('/api/platform-admin/security/sessions', {
+      const response = await fetch(`${API_URL}/api/platform-admin/security/sessions`, {
         method: 'DELETE',
         headers: getAuthHeaders(),
       });

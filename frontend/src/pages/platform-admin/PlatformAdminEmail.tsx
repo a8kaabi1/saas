@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { PlatformAdminLayout } from './PlatformAdminLayout';
 import { usePlatformAdmin } from '../../context/PlatformAdminContext';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
 interface EmailTemplate {
   id: string;
   name: string;
@@ -111,10 +113,10 @@ export function PlatformAdminEmail() {
     setLoading(true);
     try {
       const [templatesRes, historyRes, statsRes, orgsRes] = await Promise.all([
-        fetch('/api/platform-admin/email/templates', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('/api/platform-admin/email/history', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('/api/platform-admin/email/stats', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('/api/platform-admin/organizations', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_URL}/api/platform-admin/email/templates`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_URL}/api/platform-admin/email/history`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_URL}/api/platform-admin/email/stats`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_URL}/api/platform-admin/organizations`, { headers: { Authorization: `Bearer ${token}` } }),
       ]);
 
       if (templatesRes.ok) {
@@ -231,7 +233,7 @@ export function PlatformAdminEmail() {
     if (!confirm('Are you sure you want to delete this template?')) return;
 
     try {
-      await fetch(`/api/platform-admin/email/templates/${id}`, {
+      await fetch(`${API_URL}/api/platform-admin/email/templates/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });

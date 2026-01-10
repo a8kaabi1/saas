@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { PlatformAdminLayout } from './PlatformAdminLayout';
 import { usePlatformAdmin } from '../../context/PlatformAdminContext';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
 interface Announcement {
   id: string;
   title: string;
@@ -94,7 +96,7 @@ export function PlatformAdminAnnouncements() {
       if (filter !== 'all') params.append('status', filter);
       if (typeFilter !== 'all') params.append('type', typeFilter);
 
-      const response = await fetch(`/api/platform-admin/announcements?${params}`, {
+      const response = await fetch(`${API_URL}/api/platform-admin/announcements?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json();
@@ -108,7 +110,7 @@ export function PlatformAdminAnnouncements() {
 
   const fetchStats = async () => {
     try {
-      const response = await fetch('/api/platform-admin/announcements-stats', {
+      const response = await fetch(`${API_URL}/api/platform-admin/announcements-stats`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json();
@@ -193,7 +195,7 @@ export function PlatformAdminAnnouncements() {
 
   const handlePublish = async (id: string) => {
     try {
-      await fetch(`/api/platform-admin/announcements/${id}/publish`, {
+      await fetch(`${API_URL}/api/platform-admin/announcements/${id}/publish`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -206,7 +208,7 @@ export function PlatformAdminAnnouncements() {
 
   const handleUnpublish = async (id: string) => {
     try {
-      await fetch(`/api/platform-admin/announcements/${id}/unpublish`, {
+      await fetch(`${API_URL}/api/platform-admin/announcements/${id}/unpublish`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -221,7 +223,7 @@ export function PlatformAdminAnnouncements() {
     if (!confirm('Are you sure you want to delete this announcement?')) return;
 
     try {
-      await fetch(`/api/platform-admin/announcements/${id}`, {
+      await fetch(`${API_URL}/api/platform-admin/announcements/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
