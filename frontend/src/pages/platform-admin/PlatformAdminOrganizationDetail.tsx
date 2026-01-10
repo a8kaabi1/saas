@@ -151,7 +151,20 @@ export function PlatformAdminOrganizationDetail() {
       });
       if (response.ok) {
         const data = await response.json();
-        localStorage.setItem('token', data.token);
+        // Store both token and impersonation info
+        localStorage.setItem('accessToken', data.token);
+        localStorage.setItem('impersonation', JSON.stringify({
+          isImpersonating: true,
+          adminId: data.impersonation.adminId,
+          adminName: data.impersonation.adminName,
+          adminEmail: data.impersonation.adminEmail,
+          expiresAt: data.impersonation.expiresAt,
+          impersonatedUserId: data.user.id,
+          impersonatedUserEmail: data.user.email,
+          organizationId: data.user.organizationId,
+          organizationName: data.user.organizationName,
+        }));
+        // Open in new tab
         window.open('/dashboard', '_blank');
       }
     } catch (error) {

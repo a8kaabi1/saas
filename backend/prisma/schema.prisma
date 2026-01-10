@@ -1226,6 +1226,10 @@ enum PlatformAdminAction {
   invoice_create
   invoice_update
 
+  // Impersonation
+  impersonation_start
+  impersonation_end
+
   // System
   settings_change
   export_data

@@ -12,15 +12,29 @@ interface User {
   onboardingCompleted?: boolean;
 }
 
+interface ImpersonationInfo {
+  isImpersonating: boolean;
+  adminId: string;
+  adminName: string;
+  adminEmail: string;
+  expiresAt: string;
+  impersonatedUserId: string;
+  impersonatedUserEmail: string;
+  organizationId: string;
+  organizationName: string;
+}
+
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  impersonation: ImpersonationInfo | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
   refreshUser: () => Promise<void>;
+  endImpersonation: () => void;
 }
 
 interface RegisterData {
@@ -40,6 +54,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('accessToken'));
   const [isLoading, setIsLoading] = useState(true);
+  const [impersonation, setImpersonation] = useState<ImpersonationInfo | null>(() => {
+    const stored = localStorage.getItem('impersonation');
+    return stored ? JSON.parse(stored) : null;
+  });
   const navigate = useNavigate();
 
   // Check if user is authenticated on initial load
@@ -170,6 +188,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await checkAuth();
   };
 
+  const endImpersonation = () => {
+    // Clear impersonation data and token
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('impersonation');
+    setToken(null);
+    setUser(null);
+    setImpersonation(null);
+    // Redirect to platform admin
+    window.location.href = '/platform-admin';
+  };
+
+  // Check impersonation expiry
+  useEffect(() => {
+    if (impersonation) {
+      const expiresAt = new Date(impersonation.expiresAt).getTime();
+      const now = Date.now();
+      const timeUntilExpiry = expiresAt - now;
+
+      if (timeUntilExpiry <= 0) {
+        // Already expired
+        endImpersonation();
+      } else {
+        // Set up timer to end impersonation when it expires
+        const timer = setTimeout(() => {
+          alert('Your impersonation session has expired. You will be redirected to the Platform Admin.');
+          endImpersonation();
+        }, timeUntilExpiry);
+
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [impersonation]);
+
   return (
     <AuthContext.Provider
       value={{
@@ -177,10 +228,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         token,
         isLoading,
         isAuthenticated: !!user,
+        impersonation,
         login,
         logout,
         register,
         refreshUser,
+        endImpersonation,
       }}
     >
       {children}

@@ -39,6 +39,7 @@ import { Reports } from './pages/Reports';
 import { Remediation } from './pages/Remediation';
 import { SessionTimeoutWarning } from './components/SessionTimeoutWarning';
 import { OnboardingTour } from './components/OnboardingTour';
+import { ImpersonationBanner } from './components/ImpersonationBanner';
 import { NotificationSettings } from './pages/settings/NotificationSettings';
 import { AcceptInvitation } from './pages/AcceptInvitation';
 import { AiUsage } from './pages/settings/AiUsage';
@@ -66,6 +67,7 @@ function App() {
       <div className="min-h-screen bg-background">
         <SessionTimeoutWarning />
         <OnboardingTour />
+        <ImpersonationBanner />
         <Routes>
           {/* Public routes */}
           <Route path="/" element={<Landing />} />

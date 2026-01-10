@@ -562,7 +562,17 @@ router.get('/organizations/:id', authenticatePlatformAdmin, async (req: Request,
 // Impersonate organization (get temporary token to act as org admin)
 router.post('/organizations/:id/impersonate', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { id } = req.params;
+
+    const organization = await prisma.organization.findUnique({
+      where: { id },
+      select: { id: true, name: true },
+    });
+
+    if (!organization) {
+      return res.status(404).json({ message: 'Organization not found' });
+    }
 
     const orgAdmin = await prisma.user.findFirst({
       where: {
@@ -578,17 +588,40 @@ router.post('/organizations/:id/impersonate', authenticatePlatformAdmin, async (
       return res.status(404).json({ message: 'No org admin found to impersonate' });
     }
 
-    // Generate a short-lived token for impersonation
+    // Calculate expiration time (1 hour from now)
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+    // Generate a short-lived token for impersonation with additional metadata
     const token = jwt.sign(
       {
         userId: orgAdmin.id,
         organizationId: id,
         role: orgAdmin.role,
-        impersonatedBy: (req as any).platformAdmin.id,
+        impersonatedBy: admin.id,
+        impersonatedByEmail: admin.email,
+        impersonatedByName: admin.fullName,
+        impersonationExpiresAt: expiresAt.toISOString(),
+        isImpersonation: true,
       },
       process.env.JWT_SECRET!,
       { expiresIn: '1h' }
     );
+
+    // Log impersonation start
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'impersonation_start',
+      resourceType: 'organization',
+      resourceId: id,
+      resourceName: organization.name,
+      details: {
+        impersonatedUserId: orgAdmin.id,
+        impersonatedUserEmail: orgAdmin.email,
+        impersonatedUserRole: orgAdmin.role,
+        expiresAt: expiresAt.toISOString(),
+      },
+      req,
+    });
 
     res.json({
       token,
@@ -597,13 +630,48 @@ router.post('/organizations/:id/impersonate', authenticatePlatformAdmin, async (
         email: orgAdmin.email,
         fullName: orgAdmin.fullName,
         role: orgAdmin.role,
+        organizationId: id,
         organizationName: orgAdmin.organization.name,
       },
-      expiresIn: 3600,
+      impersonation: {
+        adminId: admin.id,
+        adminName: admin.fullName,
+        adminEmail: admin.email,
+        expiresAt: expiresAt.toISOString(),
+        expiresIn: 3600,
+      },
     });
   } catch (error) {
     console.error('Impersonate error:', error);
     res.status(500).json({ message: 'Failed to impersonate' });
+  }
+});
+
+// End impersonation session (for audit logging purposes)
+router.post('/impersonation/end', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = (req as any).platformAdmin;
+    const { organizationId, organizationName, userId, userEmail } = req.body;
+
+    // Log impersonation end
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'impersonation_end',
+      resourceType: 'organization',
+      resourceId: organizationId,
+      resourceName: organizationName,
+      details: {
+        impersonatedUserId: userId,
+        impersonatedUserEmail: userEmail,
+        endedByAdmin: true,
+      },
+      req,
+    });
+
+    res.json({ message: 'Impersonation ended successfully' });
+  } catch (error) {
+    console.error('End impersonation error:', error);
+    res.status(500).json({ message: 'Failed to end impersonation' });
   }
 });
 
