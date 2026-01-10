@@ -161,7 +161,12 @@ export function PlatformAdminUsers() {
                     <tr key={user.id} className="border-t border-gray-700 hover:bg-gray-700/30">
                       <td className="px-4 py-3">
                         <div>
-                          <p className="text-white font-medium">{user.fullName}</p>
+                          <a
+                            href={`/platform-admin/users/${user.id}`}
+                            className="text-white font-medium hover:text-indigo-400"
+                          >
+                            {user.fullName}
+                          </a>
                           <p className="text-gray-500 text-xs">{user.email}</p>
                         </div>
                       </td>

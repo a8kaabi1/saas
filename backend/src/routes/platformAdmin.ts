@@ -587,25 +587,112 @@ router.get('/users/:id', authenticatePlatformAdmin, async (req: Request, res: Re
   try {
     const { id } = req.params;
 
-    const user = await prisma.user.findUnique({
-      where: { id },
-      include: {
-        organization: {
-          select: { id: true, name: true, slug: true },
+    // Get user with full details and related data in parallel
+    const [user, recentActivity, userStats, aiUsage] = await Promise.all([
+      // User with organization details
+      prisma.user.findUnique({
+        where: { id },
+        include: {
+          organization: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              subscription: {
+                select: {
+                  status: true,
+                  package: { select: { name: true } },
+                },
+              },
+            },
+          },
         },
-      },
-    });
+      }),
+      // Activity logs (last 50)
+      prisma.auditLog.findMany({
+        where: { userId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        select: {
+          id: true,
+          action: true,
+          resourceType: true,
+          resourceId: true,
+          ipAddress: true,
+          userAgent: true,
+          createdAt: true,
+        },
+      }),
+      // User stats - audits created/completed
+      prisma.audit.groupBy({
+        by: ['status'],
+        where: { createdById: id },
+        _count: true,
+      }),
+      // AI usage by this user
+      prisma.aiUsage.aggregate({
+        where: { userId: id },
+        _sum: { creditsUsed: true, tokensInput: true, tokensOutput: true },
+        _count: true,
+      }),
+    ]);
 
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    // Get user activity
-    const recentActivity = await prisma.auditLog.findMany({
-      where: { userId: id },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-    });
+    // Get login history from activity logs
+    const loginHistory = recentActivity
+      .filter(log => log.action === 'login' || log.action === 'user_login')
+      .slice(0, 10);
+
+    // Calculate stats
+    const auditsCreated = userStats.reduce((sum, s) => sum + s._count, 0);
+    const auditsCompleted = userStats.find(s => s.status === 'completed')?._count || 0;
+
+    // Get permissions based on role
+    const rolePermissions: Record<string, string[]> = {
+      org_admin: [
+        'Manage organization settings',
+        'Manage users and roles',
+        'Create and manage audits',
+        'Manage AI systems',
+        'Manage policies',
+        'Manage risks',
+        'Manage vendors',
+        'View all reports',
+        'Export data',
+        'Manage billing',
+      ],
+      audit_manager: [
+        'Create and manage audits',
+        'Manage AI systems',
+        'Manage policies',
+        'Manage risks',
+        'View reports',
+        'Export audit data',
+      ],
+      contributor: [
+        'View and contribute to audits',
+        'Add evidence',
+        'View AI systems',
+        'View policies',
+        'Add risks',
+      ],
+      risk_vendor_manager: [
+        'Manage risks',
+        'Manage vendors',
+        'View audits',
+        'View policies',
+      ],
+      viewer: [
+        'View audits',
+        'View AI systems',
+        'View policies',
+        'View risks',
+        'View reports',
+      ],
+    };
 
     res.json({
       user: {
@@ -618,7 +705,15 @@ router.get('/users/:id', authenticatePlatformAdmin, async (req: Request, res: Re
         createdAt: user.createdAt,
         organization: user.organization,
       },
+      stats: {
+        auditsCreated,
+        auditsCompleted,
+        aiRequestsCount: aiUsage._count,
+        aiCreditsUsed: aiUsage._sum.creditsUsed || 0,
+      },
+      permissions: rolePermissions[user.role] || [],
       recentActivity,
+      loginHistory,
     });
   } catch (error) {
     console.error('Get user error:', error);
