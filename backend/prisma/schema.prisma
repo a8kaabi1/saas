@@ -1057,6 +1057,23 @@ model AiCreditTransaction {
 }
 
 // ============================================================
+// Platform Admin (Super Admin for entire platform)
+// ============================================================
+
+model PlatformAdmin {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  fullName     String    @map("full_name")
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@map("platform_admins")
+}
+
+// ============================================================
 // Audit Logs
 // ============================================================
 

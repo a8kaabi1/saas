@@ -28,6 +28,7 @@ import notificationsRoutes from './routes/notifications';
 import slackRoutes from './routes/slack';
 import invitationsRoutes from './routes/invitations';
 import aiCreditsRoutes from './routes/aiCredits';
+import platformAdminRoutes from './routes/platformAdmin';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -81,6 +82,9 @@ app.use('/api/ai-credits', aiCreditsRoutes);
 // Public routes (no authentication required)
 app.use('/api/public', publicRoutes);
 app.use('/api/invitations', invitationsRoutes);
+
+// Platform admin routes (separate auth)
+app.use('/api/platform-admin', platformAdminRoutes);
 
 // 404 handler
 app.use((req, res) => {

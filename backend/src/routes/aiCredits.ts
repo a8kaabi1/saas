@@ -116,6 +116,23 @@ router.get('/usage', authenticate, async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/ai-credits/usage/daily - Get daily usage breakdown for trend chart
+router.get('/usage/daily', authenticate, async (req: Request, res: Response) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+
+    const days = Math.min(parseInt(req.query.days as string) || 14, 90);
+    const dailyUsage = await aiUsageService.getDailyUsage(req.user.organizationId, days);
+
+    res.json({ dailyUsage });
+  } catch (error) {
+    console.error('Get daily usage error:', error);
+    res.status(500).json({ message: 'Failed to get daily usage' });
+  }
+});
+
 // GET /api/ai-credits/usage/recent - Get recent usage records
 router.get('/usage/recent', authenticate, async (req: Request, res: Response) => {
   try {

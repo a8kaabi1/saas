@@ -1,0 +1,935 @@
+import { Router, Request, Response } from 'express';
+import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
+import prisma from '../utils/prisma';
+
+const router = Router();
+
+// Platform admin JWT payload interface
+interface PlatformAdminJwtPayload {
+  adminId: string;
+  isPlatformAdmin: true;
+}
+
+// Middleware to authenticate platform admin
+export const authenticatePlatformAdmin = async (req: Request, res: Response, next: Function) => {
+  try {
+    const authHeader = req.headers.authorization;
+
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+
+    const token = authHeader.split(' ')[1];
+    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as PlatformAdminJwtPayload;
+
+    if (!decoded.isPlatformAdmin) {
+      return res.status(403).json({ message: 'Platform admin access required' });
+    }
+
+    const admin = await prisma.platformAdmin.findUnique({
+      where: { id: decoded.adminId },
+    });
+
+    if (!admin || !admin.isActive) {
+      return res.status(401).json({ message: 'Invalid or inactive admin account' });
+    }
+
+    (req as any).platformAdmin = admin;
+    next();
+  } catch (error) {
+    if (error instanceof jwt.TokenExpiredError) {
+      return res.status(401).json({ message: 'Token expired' });
+    }
+    return res.status(401).json({ message: 'Invalid token' });
+  }
+};
+
+// POST /api/platform-admin/login - Platform admin login
+router.post('/login', async (req: Request, res: Response) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required' });
+    }
+
+    const admin = await prisma.platformAdmin.findUnique({
+      where: { email: email.toLowerCase() },
+    });
+
+    if (!admin) {
+      return res.status(401).json({ message: 'Invalid credentials' });
+    }
+
+    if (!admin.isActive) {
+      return res.status(403).json({ message: 'Account is disabled' });
+    }
+
+    const isValidPassword = await bcrypt.compare(password, admin.passwordHash);
+    if (!isValidPassword) {
+      return res.status(401).json({ message: 'Invalid credentials' });
+    }
+
+    // Update last login
+    await prisma.platformAdmin.update({
+      where: { id: admin.id },
+      data: { lastLoginAt: new Date() },
+    });
+
+    // Generate JWT
+    const token = jwt.sign(
+      { adminId: admin.id, isPlatformAdmin: true } as PlatformAdminJwtPayload,
+      process.env.JWT_SECRET!,
+      { expiresIn: '8h' }
+    );
+
+    res.json({
+      token,
+      admin: {
+        id: admin.id,
+        email: admin.email,
+        fullName: admin.fullName,
+        isPlatformAdmin: true,
+      },
+    });
+  } catch (error) {
+    console.error('Platform admin login error:', error);
+    res.status(500).json({ message: 'Login failed' });
+  }
+});
+
+// GET /api/platform-admin/me - Get current admin info
+router.get('/me', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  const admin = (req as any).platformAdmin;
+  res.json({
+    id: admin.id,
+    email: admin.email,
+    fullName: admin.fullName,
+    isPlatformAdmin: true,
+  });
+});
+
+// ============================================================
+// Dashboard Overview (Feature 312)
+// ============================================================
+
+router.get('/dashboard', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+    // Run all queries in parallel
+    const [
+      totalOrganizations,
+      totalUsers,
+      activeSubscriptions,
+      trialSubscriptions,
+      totalAudits,
+      completedAudits,
+      totalRevenue,
+      newOrgsThisMonth,
+      newUsersThisMonth,
+      trialConversions,
+      recentOrgs,
+    ] = await Promise.all([
+      // Total organizations
+      prisma.organization.count(),
+      // Total users
+      prisma.user.count(),
+      // Active paid subscriptions
+      prisma.subscription.count({
+        where: { status: 'active' },
+      }),
+      // Trial subscriptions
+      prisma.subscription.count({
+        where: { status: 'trial' },
+      }),
+      // Total audits
+      prisma.audit.count(),
+      // Completed audits
+      prisma.audit.count({
+        where: { status: 'completed' },
+      }),
+      // Total revenue (from paid invoices)
+      prisma.invoice.aggregate({
+        where: { status: 'paid' },
+        _sum: { amount: true },
+      }),
+      // New orgs this month
+      prisma.organization.count({
+        where: { createdAt: { gte: thirtyDaysAgo } },
+      }),
+      // New users this month
+      prisma.user.count({
+        where: { createdAt: { gte: thirtyDaysAgo } },
+      }),
+      // Trial conversions (subscriptions that went from trial to active in last 30 days)
+      prisma.subscription.count({
+        where: {
+          status: 'active',
+          updatedAt: { gte: thirtyDaysAgo },
+          trialEndsAt: { not: null },
+        },
+      }),
+      // Recent organizations
+      prisma.organization.findMany({
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          createdAt: true,
+          subscription: {
+            select: {
+              status: true,
+              package: { select: { name: true } },
+            },
+          },
+          _count: { select: { users: true } },
+        },
+      }),
+    ]);
+
+    // Calculate metrics
+    const totalTrialsEver = await prisma.subscription.count({
+      where: { trialEndsAt: { not: null } },
+    });
+    const trialConversionRate = totalTrialsEver > 0
+      ? ((trialConversions / totalTrialsEver) * 100).toFixed(1)
+      : '0';
+
+    // Get user growth data for last 30 days
+    const userGrowth = await prisma.$queryRaw`
+      SELECT DATE(created_at) as date, COUNT(*) as count
+      FROM users
+      WHERE created_at >= ${thirtyDaysAgo}
+      GROUP BY DATE(created_at)
+      ORDER BY date
+    ` as Array<{ date: Date; count: bigint }>;
+
+    // Get revenue by month for last 6 months
+    const sixMonthsAgo = new Date(now.getTime() - 180 * 24 * 60 * 60 * 1000);
+    const revenueByMonth = await prisma.$queryRaw`
+      SELECT DATE_TRUNC('month', paid_at) as month, SUM(amount) as total
+      FROM invoices
+      WHERE status = 'paid' AND paid_at >= ${sixMonthsAgo}
+      GROUP BY DATE_TRUNC('month', paid_at)
+      ORDER BY month
+    ` as Array<{ month: Date; total: any }>;
+
+    res.json({
+      overview: {
+        totalOrganizations,
+        totalUsers,
+        activeSubscriptions,
+        trialSubscriptions,
+        totalAudits,
+        completedAudits,
+        totalRevenue: Number(totalRevenue._sum.amount || 0) / 100, // Convert from cents
+        newOrgsThisMonth,
+        newUsersThisMonth,
+        trialConversionRate: `${trialConversionRate}%`,
+      },
+      charts: {
+        userGrowth: userGrowth.map(row => ({
+          date: row.date,
+          count: Number(row.count),
+        })),
+        revenueByMonth: revenueByMonth.map(row => ({
+          month: row.month,
+          total: Number(row.total || 0) / 100,
+        })),
+      },
+      recentOrganizations: recentOrgs.map(org => ({
+        id: org.id,
+        name: org.name,
+        createdAt: org.createdAt,
+        status: org.subscription?.status || 'none',
+        package: org.subscription?.package?.name || 'None',
+        userCount: org._count.users,
+      })),
+    });
+  } catch (error) {
+    console.error('Dashboard error:', error);
+    res.status(500).json({ message: 'Failed to load dashboard data' });
+  }
+});
+
+// ============================================================
+// Organization Management (Feature 313)
+// ============================================================
+
+router.get('/organizations', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { search, status, package: packageFilter, page = '1', limit = '20' } = req.query;
+    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+
+    const where: any = {};
+
+    if (search) {
+      where.OR = [
+        { name: { contains: search as string, mode: 'insensitive' } },
+        { slug: { contains: search as string, mode: 'insensitive' } },
+      ];
+    }
+
+    if (status && status !== 'all') {
+      where.subscription = { status: status as string };
+    }
+
+    if (packageFilter && packageFilter !== 'all') {
+      where.subscription = {
+        ...where.subscription,
+        package: { slug: packageFilter as string },
+      };
+    }
+
+    const [organizations, total] = await Promise.all([
+      prisma.organization.findMany({
+        where,
+        skip,
+        take: parseInt(limit as string),
+        orderBy: { createdAt: 'desc' },
+        include: {
+          subscription: {
+            include: {
+              package: { select: { name: true, slug: true } },
+            },
+          },
+          _count: {
+            select: { users: true, audits: true, aiSystems: true },
+          },
+        },
+      }),
+      prisma.organization.count({ where }),
+    ]);
+
+    res.json({
+      organizations: organizations.map(org => ({
+        id: org.id,
+        name: org.name,
+        slug: org.slug,
+        industry: org.industry,
+        country: org.country,
+        createdAt: org.createdAt,
+        subscription: org.subscription ? {
+          status: org.subscription.status,
+          package: org.subscription.package?.name,
+          packageSlug: org.subscription.package?.slug,
+          trialEndsAt: org.subscription.trialEndsAt,
+          currentPeriodEnd: org.subscription.currentPeriodEnd,
+        } : null,
+        stats: {
+          users: org._count.users,
+          audits: org._count.audits,
+          aiSystems: org._count.aiSystems,
+        },
+        aiCreditsBalance: org.aiCreditsBalance,
+      })),
+      pagination: {
+        total,
+        page: parseInt(page as string),
+        limit: parseInt(limit as string),
+        totalPages: Math.ceil(total / parseInt(limit as string)),
+      },
+    });
+  } catch (error) {
+    console.error('Get organizations error:', error);
+    res.status(500).json({ message: 'Failed to get organizations' });
+  }
+});
+
+router.get('/organizations/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const organization = await prisma.organization.findUnique({
+      where: { id },
+      include: {
+        subscription: {
+          include: {
+            package: true,
+            invoices: {
+              orderBy: { createdAt: 'desc' },
+              take: 10,
+            },
+          },
+        },
+        users: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            role: true,
+            lastLoginAt: true,
+            createdAt: true,
+          },
+        },
+        _count: {
+          select: { audits: true, aiSystems: true, certificates: true },
+        },
+      },
+    });
+
+    if (!organization) {
+      return res.status(404).json({ message: 'Organization not found' });
+    }
+
+    res.json({ organization });
+  } catch (error) {
+    console.error('Get organization error:', error);
+    res.status(500).json({ message: 'Failed to get organization' });
+  }
+});
+
+// Impersonate organization (get temporary token to act as org admin)
+router.post('/organizations/:id/impersonate', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const orgAdmin = await prisma.user.findFirst({
+      where: {
+        organizationId: id,
+        role: 'org_admin',
+      },
+      include: {
+        organization: { select: { name: true } },
+      },
+    });
+
+    if (!orgAdmin) {
+      return res.status(404).json({ message: 'No org admin found to impersonate' });
+    }
+
+    // Generate a short-lived token for impersonation
+    const token = jwt.sign(
+      {
+        userId: orgAdmin.id,
+        organizationId: id,
+        role: orgAdmin.role,
+        impersonatedBy: (req as any).platformAdmin.id,
+      },
+      process.env.JWT_SECRET!,
+      { expiresIn: '1h' }
+    );
+
+    res.json({
+      token,
+      user: {
+        id: orgAdmin.id,
+        email: orgAdmin.email,
+        fullName: orgAdmin.fullName,
+        role: orgAdmin.role,
+        organizationName: orgAdmin.organization.name,
+      },
+      expiresIn: 3600,
+    });
+  } catch (error) {
+    console.error('Impersonate error:', error);
+    res.status(500).json({ message: 'Failed to impersonate' });
+  }
+});
+
+// ============================================================
+// User Management (Feature 314)
+// ============================================================
+
+router.get('/users', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { search, role, organizationId, page = '1', limit = '20' } = req.query;
+    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+
+    const where: any = {};
+
+    if (search) {
+      where.OR = [
+        { email: { contains: search as string, mode: 'insensitive' } },
+        { fullName: { contains: search as string, mode: 'insensitive' } },
+      ];
+    }
+
+    if (role && role !== 'all') {
+      where.role = role as string;
+    }
+
+    if (organizationId) {
+      where.organizationId = organizationId as string;
+    }
+
+    const [users, total] = await Promise.all([
+      prisma.user.findMany({
+        where,
+        skip,
+        take: parseInt(limit as string),
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          role: true,
+          emailVerified: true,
+          lastLoginAt: true,
+          createdAt: true,
+          organization: {
+            select: { id: true, name: true },
+          },
+        },
+      }),
+      prisma.user.count({ where }),
+    ]);
+
+    res.json({
+      users,
+      pagination: {
+        total,
+        page: parseInt(page as string),
+        limit: parseInt(limit as string),
+        totalPages: Math.ceil(total / parseInt(limit as string)),
+      },
+    });
+  } catch (error) {
+    console.error('Get users error:', error);
+    res.status(500).json({ message: 'Failed to get users' });
+  }
+});
+
+router.get('/users/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const user = await prisma.user.findUnique({
+      where: { id },
+      include: {
+        organization: {
+          select: { id: true, name: true, slug: true },
+        },
+      },
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Get user activity
+    const recentActivity = await prisma.auditLog.findMany({
+      where: { userId: id },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+
+    res.json({
+      user: {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        role: user.role,
+        emailVerified: user.emailVerified,
+        lastLoginAt: user.lastLoginAt,
+        createdAt: user.createdAt,
+        organization: user.organization,
+      },
+      recentActivity,
+    });
+  } catch (error) {
+    console.error('Get user error:', error);
+    res.status(500).json({ message: 'Failed to get user' });
+  }
+});
+
+// Reset user password
+router.post('/users/:id/reset-password', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { newPassword } = req.body;
+
+    if (!newPassword || newPassword.length < 8) {
+      return res.status(400).json({ message: 'Password must be at least 8 characters' });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+
+    await prisma.user.update({
+      where: { id },
+      data: {
+        passwordHash,
+        passwordResetToken: null,
+        passwordResetExpires: null,
+      },
+    });
+
+    res.json({ message: 'Password reset successfully' });
+  } catch (error) {
+    console.error('Reset password error:', error);
+    res.status(500).json({ message: 'Failed to reset password' });
+  }
+});
+
+// Disable/Enable user account
+router.post('/users/:id/toggle-status', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const user = await prisma.user.findUnique({ where: { id } });
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // For now, we'll use emailVerified as a way to disable accounts
+    // In production, you'd want a dedicated 'isActive' field
+    await prisma.user.update({
+      where: { id },
+      data: { emailVerified: !user.emailVerified },
+    });
+
+    res.json({
+      message: user.emailVerified ? 'User disabled' : 'User enabled',
+      isActive: !user.emailVerified,
+    });
+  } catch (error) {
+    console.error('Toggle user status error:', error);
+    res.status(500).json({ message: 'Failed to toggle user status' });
+  }
+});
+
+// ============================================================
+// Subscription Management (Feature 315)
+// ============================================================
+
+router.get('/subscriptions', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { status, package: packageFilter, page = '1', limit = '20' } = req.query;
+    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+
+    const where: any = {};
+
+    if (status && status !== 'all') {
+      where.status = status as string;
+    }
+
+    if (packageFilter && packageFilter !== 'all') {
+      where.package = { slug: packageFilter as string };
+    }
+
+    const [subscriptions, total, packages] = await Promise.all([
+      prisma.subscription.findMany({
+        where,
+        skip,
+        take: parseInt(limit as string),
+        orderBy: { createdAt: 'desc' },
+        include: {
+          organization: { select: { id: true, name: true, slug: true } },
+          package: { select: { id: true, name: true, slug: true, priceMonthly: true } },
+          invoices: {
+            orderBy: { createdAt: 'desc' },
+            take: 3,
+          },
+        },
+      }),
+      prisma.subscription.count({ where }),
+      prisma.package.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true, slug: true },
+      }),
+    ]);
+
+    res.json({
+      subscriptions: subscriptions.map(sub => ({
+        id: sub.id,
+        organization: sub.organization,
+        package: sub.package,
+        status: sub.status,
+        trialEndsAt: sub.trialEndsAt,
+        currentPeriodStart: sub.currentPeriodStart,
+        currentPeriodEnd: sub.currentPeriodEnd,
+        cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
+        stripeSubscriptionId: sub.stripeSubscriptionId,
+        recentInvoices: sub.invoices,
+        createdAt: sub.createdAt,
+      })),
+      packages,
+      pagination: {
+        total,
+        page: parseInt(page as string),
+        limit: parseInt(limit as string),
+        totalPages: Math.ceil(total / parseInt(limit as string)),
+      },
+    });
+  } catch (error) {
+    console.error('Get subscriptions error:', error);
+    res.status(500).json({ message: 'Failed to get subscriptions' });
+  }
+});
+
+// Extend trial
+router.post('/subscriptions/:id/extend-trial', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { days } = req.body;
+
+    if (!days || days < 1 || days > 90) {
+      return res.status(400).json({ message: 'Days must be between 1 and 90' });
+    }
+
+    const subscription = await prisma.subscription.findUnique({ where: { id } });
+    if (!subscription) {
+      return res.status(404).json({ message: 'Subscription not found' });
+    }
+
+    const newTrialEnd = new Date(subscription.trialEndsAt || new Date());
+    newTrialEnd.setDate(newTrialEnd.getDate() + days);
+
+    await prisma.subscription.update({
+      where: { id },
+      data: {
+        trialEndsAt: newTrialEnd,
+        status: 'trial',
+      },
+    });
+
+    res.json({
+      message: `Trial extended by ${days} days`,
+      newTrialEndsAt: newTrialEnd,
+    });
+  } catch (error) {
+    console.error('Extend trial error:', error);
+    res.status(500).json({ message: 'Failed to extend trial' });
+  }
+});
+
+// Change subscription plan manually
+router.post('/subscriptions/:id/change-plan', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { packageId, status } = req.body;
+
+    const updates: any = {};
+
+    if (packageId) {
+      const packageExists = await prisma.package.findUnique({ where: { id: packageId } });
+      if (!packageExists) {
+        return res.status(404).json({ message: 'Package not found' });
+      }
+      updates.packageId = packageId;
+    }
+
+    if (status) {
+      updates.status = status;
+    }
+
+    const updated = await prisma.subscription.update({
+      where: { id },
+      data: updates,
+      include: {
+        package: { select: { name: true } },
+      },
+    });
+
+    res.json({
+      message: 'Subscription updated',
+      subscription: updated,
+    });
+  } catch (error) {
+    console.error('Change plan error:', error);
+    res.status(500).json({ message: 'Failed to change plan' });
+  }
+});
+
+// ============================================================
+// Platform Analytics (Feature 316)
+// ============================================================
+
+router.get('/analytics', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { period = '30d' } = req.query;
+    const now = new Date();
+    let startDate: Date;
+
+    switch (period) {
+      case '7d':
+        startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        break;
+      case '30d':
+        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        break;
+      case '90d':
+        startDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+        break;
+      default:
+        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    }
+
+    const [
+      auditStats,
+      frameworkUsage,
+      aiUsageStats,
+      userEngagement,
+      packageDistribution,
+    ] = await Promise.all([
+      // Audit completion stats
+      prisma.audit.groupBy({
+        by: ['status'],
+        _count: true,
+        where: { createdAt: { gte: startDate } },
+      }),
+      // Most used frameworks
+      prisma.auditFramework.groupBy({
+        by: ['frameworkId'],
+        _count: true,
+        orderBy: { _count: { frameworkId: 'desc' } },
+        take: 10,
+      }),
+      // AI usage stats
+      prisma.aiUsage.aggregate({
+        where: { createdAt: { gte: startDate } },
+        _sum: { creditsUsed: true, tokensInput: true, tokensOutput: true },
+        _count: true,
+      }),
+      // User engagement (logins)
+      prisma.user.count({
+        where: { lastLoginAt: { gte: startDate } },
+      }),
+      // Package distribution
+      prisma.subscription.groupBy({
+        by: ['packageId'],
+        _count: true,
+      }),
+    ]);
+
+    // Get framework names
+    const frameworkIds = frameworkUsage.map(f => f.frameworkId);
+    const frameworks = await prisma.framework.findMany({
+      where: { id: { in: frameworkIds } },
+      select: { id: true, name: true },
+    });
+
+    // Get package names
+    const packageIds = packageDistribution.map(p => p.packageId);
+    const packages = await prisma.package.findMany({
+      where: { id: { in: packageIds } },
+      select: { id: true, name: true },
+    });
+
+    res.json({
+      period,
+      audits: {
+        byStatus: auditStats.map(s => ({
+          status: s.status,
+          count: s._count,
+        })),
+      },
+      frameworks: frameworkUsage.map(f => ({
+        frameworkId: f.frameworkId,
+        name: frameworks.find(fw => fw.id === f.frameworkId)?.name || 'Unknown',
+        count: f._count,
+      })),
+      aiUsage: {
+        totalRequests: aiUsageStats._count,
+        totalCreditsUsed: aiUsageStats._sum.creditsUsed || 0,
+        totalTokensInput: aiUsageStats._sum.tokensInput || 0,
+        totalTokensOutput: aiUsageStats._sum.tokensOutput || 0,
+      },
+      engagement: {
+        activeUsers: userEngagement,
+      },
+      packages: packageDistribution.map(p => ({
+        packageId: p.packageId,
+        name: packages.find(pkg => pkg.id === p.packageId)?.name || 'Unknown',
+        count: p._count,
+      })),
+    });
+  } catch (error) {
+    console.error('Analytics error:', error);
+    res.status(500).json({ message: 'Failed to get analytics' });
+  }
+});
+
+// ============================================================
+// System Health Monitoring (Feature 317)
+// ============================================================
+
+router.get('/health', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const startTime = Date.now();
+
+    // Database health check
+    let dbStatus = 'healthy';
+    let dbLatency = 0;
+    try {
+      const dbStart = Date.now();
+      await prisma.$queryRaw`SELECT 1`;
+      dbLatency = Date.now() - dbStart;
+      if (dbLatency > 1000) dbStatus = 'degraded';
+    } catch {
+      dbStatus = 'unhealthy';
+    }
+
+    // Get error rates from audit logs (last hour)
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    const errorLogs = await prisma.auditLog.count({
+      where: {
+        action: { contains: 'error' },
+        createdAt: { gte: oneHourAgo },
+      },
+    });
+
+    // API stats
+    const totalLogs = await prisma.auditLog.count({
+      where: { createdAt: { gte: oneHourAgo } },
+    });
+
+    const errorRate = totalLogs > 0 ? ((errorLogs / totalLogs) * 100).toFixed(2) : '0';
+
+    // Memory usage (Node.js)
+    const memUsage = process.memoryUsage();
+
+    // Uptime
+    const uptime = process.uptime();
+
+    res.json({
+      status: dbStatus === 'healthy' && parseFloat(errorRate) < 5 ? 'healthy' : 'degraded',
+      timestamp: new Date().toISOString(),
+      checks: {
+        database: {
+          status: dbStatus,
+          latencyMs: dbLatency,
+        },
+        api: {
+          status: 'healthy',
+          errorRate: `${errorRate}%`,
+          requestsLastHour: totalLogs,
+        },
+      },
+      system: {
+        uptimeSeconds: Math.floor(uptime),
+        uptimeFormatted: formatUptime(uptime),
+        memory: {
+          heapUsedMB: Math.round(memUsage.heapUsed / 1024 / 1024),
+          heapTotalMB: Math.round(memUsage.heapTotal / 1024 / 1024),
+          rssMB: Math.round(memUsage.rss / 1024 / 1024),
+        },
+      },
+      responseTimeMs: Date.now() - startTime,
+    });
+  } catch (error) {
+    console.error('Health check error:', error);
+    res.status(500).json({
+      status: 'unhealthy',
+      error: 'Health check failed',
+    });
+  }
+});
+
+function formatUptime(seconds: number): string {
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  const parts = [];
+  if (days > 0) parts.push(`${days}d`);
+  if (hours > 0) parts.push(`${hours}h`);
+  if (mins > 0) parts.push(`${mins}m`);
+  return parts.join(' ') || '< 1m';
+}
+
+export default router;

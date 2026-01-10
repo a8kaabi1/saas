@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { useAuth } from '../context/AuthContext';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
@@ -21,21 +22,32 @@ interface UsageSummary {
   usageByFeature: Record<string, { credits: number; cost: number; count: number }>;
 }
 
+interface DailyUsage {
+  date: string;
+  credits: number;
+  cost: number;
+  count: number;
+}
+
 export function AiUsageWidget() {
   const { token } = useAuth();
   const [balance, setBalance] = useState<AiCreditsBalance | null>(null);
   const [usage, setUsage] = useState<UsageSummary | null>(null);
+  const [dailyUsage, setDailyUsage] = useState<DailyUsage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [balanceRes, usageRes] = await Promise.all([
+        const [balanceRes, usageRes, dailyRes] = await Promise.all([
           fetch(`${API_URL}/api/ai-credits/balance`, {
             headers: { Authorization: `Bearer ${token}` },
           }),
           fetch(`${API_URL}/api/ai-credits/usage?period=30d`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          fetch(`${API_URL}/api/ai-credits/usage/daily?days=14`, {
             headers: { Authorization: `Bearer ${token}` },
           }),
         ]);
@@ -46,9 +58,11 @@ export function AiUsageWidget() {
 
         const balanceData = await balanceRes.json();
         const usageData = await usageRes.json();
+        const dailyData = dailyRes.ok ? await dailyRes.json() : { dailyUsage: [] };
 
         setBalance(balanceData);
         setUsage(usageData);
+        setDailyUsage(dailyData.dailyUsage || []);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load');
       } finally {
@@ -163,10 +177,57 @@ export function AiUsageWidget() {
         </div>
       )}
 
+      {/* Usage Trend Chart */}
+      {dailyUsage.length > 0 && (
+        <div className="border-t border-gray-100 pt-4">
+          <p className="text-xs font-medium text-gray-500 uppercase mb-2">14-Day Trend</p>
+          <div className="h-24">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={dailyUsage} margin={{ top: 4, right: 4, left: 4, bottom: 4 }}>
+                <defs>
+                  <linearGradient id="creditGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <XAxis
+                  dataKey="date"
+                  tick={false}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis hide />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#1f2937',
+                    border: 'none',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    color: '#fff',
+                  }}
+                  labelFormatter={(value) => {
+                    const date = new Date(value);
+                    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                  }}
+                  formatter={(value: number) => [`${value.toLocaleString()} credits`, 'Usage']}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="credits"
+                  stroke="#6366f1"
+                  strokeWidth={2}
+                  fill="url(#creditGradient)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+
       {/* Usage Summary */}
       {usage && Object.keys(usage.usageByFeature).length > 0 && (
         <div className="border-t border-gray-100 pt-4">
-          <p className="text-xs font-medium text-gray-500 uppercase mb-2">Last 30 Days</p>
+          <p className="text-xs font-medium text-gray-500 uppercase mb-2">Top Features (30d)</p>
           <div className="space-y-2">
             {Object.entries(usage.usageByFeature)
               .sort((a, b) => b[1].credits - a[1].credits)

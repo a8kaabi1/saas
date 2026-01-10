@@ -434,6 +434,64 @@ class AIUsageService {
   }
 
   /**
+   * Get daily usage breakdown for trend charts
+   */
+  async getDailyUsage(
+    organizationId: string,
+    days: number = 14
+  ): Promise<Array<{ date: string; credits: number; cost: number; count: number }>> {
+    const endDate = new Date();
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - days);
+
+    const usage = await prisma.aiUsage.findMany({
+      where: {
+        organizationId,
+        createdAt: {
+          gte: startDate,
+          lte: endDate,
+        },
+      },
+      select: {
+        creditsUsed: true,
+        costUsd: true,
+        createdAt: true,
+      },
+    });
+
+    // Group by date
+    const dailyMap = new Map<string, { credits: number; cost: number; count: number }>();
+
+    // Initialize all days with zero values
+    for (let i = 0; i <= days; i++) {
+      const date = new Date();
+      date.setDate(date.getDate() - i);
+      const dateStr = date.toISOString().split('T')[0];
+      dailyMap.set(dateStr, { credits: 0, cost: 0, count: 0 });
+    }
+
+    // Aggregate usage by day
+    for (const record of usage) {
+      const dateStr = record.createdAt.toISOString().split('T')[0];
+      const existing = dailyMap.get(dateStr) || { credits: 0, cost: 0, count: 0 };
+      existing.credits += record.creditsUsed;
+      existing.cost += Number(record.costUsd);
+      existing.count += 1;
+      dailyMap.set(dateStr, existing);
+    }
+
+    // Convert to sorted array (oldest first for chart)
+    return Array.from(dailyMap.entries())
+      .map(([date, data]) => ({
+        date,
+        credits: data.credits,
+        cost: Number(data.cost.toFixed(2)),
+        count: data.count,
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  /**
    * Get model pricing information
    */
   getModelPricing(): Record<string, { input: number; output: number }> {

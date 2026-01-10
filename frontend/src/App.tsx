@@ -40,6 +40,14 @@ import { OnboardingTour } from './components/OnboardingTour';
 import { NotificationSettings } from './pages/settings/NotificationSettings';
 import { AcceptInvitation } from './pages/AcceptInvitation';
 import { AiUsage } from './pages/settings/AiUsage';
+import { PlatformAdminProvider } from './context/PlatformAdminContext';
+import { PlatformAdminLogin } from './pages/platform-admin/PlatformAdminLogin';
+import { PlatformAdminDashboard } from './pages/platform-admin/PlatformAdminDashboard';
+import { PlatformAdminOrganizations } from './pages/platform-admin/PlatformAdminOrganizations';
+import { PlatformAdminUsers } from './pages/platform-admin/PlatformAdminUsers';
+import { PlatformAdminSubscriptions } from './pages/platform-admin/PlatformAdminSubscriptions';
+import { PlatformAdminAnalytics } from './pages/platform-admin/PlatformAdminAnalytics';
+import { PlatformAdminHealth } from './pages/platform-admin/PlatformAdminHealth';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -66,6 +74,43 @@ function App() {
           <Route path="/reset-password/:token" element={<ResetPassword />} />
           <Route path="/accept-invitation/:token" element={<AcceptInvitation />} />
           <Route path="/access-denied" element={<AccessDenied />} />
+
+          {/* Platform Admin Routes */}
+          <Route path="/platform-admin/login" element={
+            <PlatformAdminProvider>
+              <PlatformAdminLogin />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin" element={
+            <PlatformAdminProvider>
+              <PlatformAdminDashboard />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/organizations" element={
+            <PlatformAdminProvider>
+              <PlatformAdminOrganizations />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/users" element={
+            <PlatformAdminProvider>
+              <PlatformAdminUsers />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/subscriptions" element={
+            <PlatformAdminProvider>
+              <PlatformAdminSubscriptions />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/analytics" element={
+            <PlatformAdminProvider>
+              <PlatformAdminAnalytics />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/health" element={
+            <PlatformAdminProvider>
+              <PlatformAdminHealth />
+            </PlatformAdminProvider>
+          } />
 
           {/* Protected routes */}
           <Route path="/dashboard" element={
