@@ -1,15 +1,23 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { usePlatformAdmin } from '../../context/PlatformAdminContext';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 interface SecurityOverview {
-  totpEnabled: boolean;
-  totpVerifiedAt: string | null;
-  ipWhitelistEnabled: boolean;
-  ipWhitelistCount: number;
-  activeSessions: number;
-  lastLoginAt: string | null;
+  totp: {
+    enabled: boolean;
+    verifiedAt: string | null;
+  };
+  ipWhitelist: {
+    enabled: boolean;
+    count: number;
+  };
+  sessions: {
+    active: number;
+  };
+  lastLogin: string | null;
+  currentIp: string;
 }
 
 interface TotpSetup {
@@ -29,6 +37,7 @@ interface Session {
 
 export default function PlatformAdminSecurity() {
   const navigate = useNavigate();
+  const { token } = usePlatformAdmin();
   const [overview, setOverview] = useState<SecurityOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +62,6 @@ export default function PlatformAdminSecurity() {
   const [showSessions, setShowSessions] = useState(false);
 
   const getAuthHeaders = () => {
-    const token = localStorage.getItem('platformAdminToken');
     return {
       'Authorization': `Bearer ${token}`,
       'Content-Type': 'application/json',
@@ -113,9 +121,11 @@ export default function PlatformAdminSecurity() {
   };
 
   useEffect(() => {
-    fetchOverview();
-    fetchIpWhitelist();
-  }, []);
+    if (token) {
+      fetchOverview();
+      fetchIpWhitelist();
+    }
+  }, [token]);
 
   // 2FA Functions
   const enable2FA = async () => {
@@ -326,15 +336,15 @@ export default function PlatformAdminSecurity() {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="bg-white rounded-lg border border-gray-200 p-4">
           <div className="flex items-center gap-3">
-            <div className={`p-2 rounded-lg ${overview?.totpEnabled ? 'bg-green-100' : 'bg-yellow-100'}`}>
-              <svg className={`w-5 h-5 ${overview?.totpEnabled ? 'text-green-600' : 'text-yellow-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className={`p-2 rounded-lg ${overview?.totp?.enabled ? 'bg-green-100' : 'bg-yellow-100'}`}>
+              <svg className={`w-5 h-5 ${overview?.totp?.enabled ? 'text-green-600' : 'text-yellow-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
               </svg>
             </div>
             <div>
               <p className="text-sm text-gray-500">2FA Status</p>
-              <p className={`font-semibold ${overview?.totpEnabled ? 'text-green-600' : 'text-yellow-600'}`}>
-                {overview?.totpEnabled ? 'Enabled' : 'Disabled'}
+              <p className={`font-semibold ${overview?.totp?.enabled ? 'text-green-600' : 'text-yellow-600'}`}>
+                {overview?.totp?.enabled ? 'Enabled' : 'Disabled'}
               </p>
             </div>
           </div>
@@ -342,15 +352,15 @@ export default function PlatformAdminSecurity() {
 
         <div className="bg-white rounded-lg border border-gray-200 p-4">
           <div className="flex items-center gap-3">
-            <div className={`p-2 rounded-lg ${overview?.ipWhitelistEnabled ? 'bg-blue-100' : 'bg-gray-100'}`}>
-              <svg className={`w-5 h-5 ${overview?.ipWhitelistEnabled ? 'text-blue-600' : 'text-gray-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className={`p-2 rounded-lg ${overview?.ipWhitelist?.enabled ? 'bg-blue-100' : 'bg-gray-100'}`}>
+              <svg className={`w-5 h-5 ${overview?.ipWhitelist?.enabled ? 'text-blue-600' : 'text-gray-600'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
               </svg>
             </div>
             <div>
               <p className="text-sm text-gray-500">IP Whitelist</p>
               <p className="font-semibold text-gray-900">
-                {overview?.ipWhitelistCount || 0} IPs
+                {overview?.ipWhitelist?.count || 0} IPs
               </p>
             </div>
           </div>
@@ -365,7 +375,7 @@ export default function PlatformAdminSecurity() {
             </div>
             <div>
               <p className="text-sm text-gray-500">Active Sessions</p>
-              <p className="font-semibold text-gray-900">{overview?.activeSessions || 0}</p>
+              <p className="font-semibold text-gray-900">{overview?.sessions?.active || 0}</p>
             </div>
           </div>
         </div>
@@ -380,7 +390,7 @@ export default function PlatformAdminSecurity() {
             <div>
               <p className="text-sm text-gray-500">Last Login</p>
               <p className="font-semibold text-gray-900 text-sm">
-                {formatDate(overview?.lastLoginAt || null)}
+                {formatDate(overview?.lastLogin || null)}
               </p>
             </div>
           </div>
@@ -397,7 +407,7 @@ export default function PlatformAdminSecurity() {
                 Add an extra layer of security to your account using a TOTP authenticator app
               </p>
             </div>
-            {overview?.totpEnabled && (
+            {overview?.totp?.enabled && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-medium">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -415,7 +425,7 @@ export default function PlatformAdminSecurity() {
             </div>
           )}
 
-          {!overview?.totpEnabled && !totpSetup && (
+          {!overview?.totp?.enabled && !totpSetup && (
             <button
               onClick={enable2FA}
               disabled={totpLoading}
@@ -482,11 +492,11 @@ export default function PlatformAdminSecurity() {
             </div>
           )}
 
-          {overview?.totpEnabled && !showDisable2FA && (
+          {overview?.totp?.enabled && !showDisable2FA && (
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-gray-600">
-                  2FA was enabled on {formatDate(overview.totpVerifiedAt)}
+                  2FA was enabled on {formatDate(overview.totp?.verifiedAt ?? null)}
                 </p>
               </div>
               <button
@@ -683,7 +693,7 @@ export default function PlatformAdminSecurity() {
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-6">
         <h3 className="text-lg font-semibold text-blue-900 mb-3">Security Recommendations</h3>
         <ul className="space-y-2">
-          {!overview?.totpEnabled && (
+          {!overview?.totp?.enabled && (
             <li className="flex items-start gap-2 text-blue-800">
               <svg className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -691,7 +701,7 @@ export default function PlatformAdminSecurity() {
               <span>Enable two-factor authentication to protect your account from unauthorized access.</span>
             </li>
           )}
-          {!overview?.ipWhitelistEnabled && (
+          {!overview?.ipWhitelist?.enabled && (
             <li className="flex items-start gap-2 text-blue-800">
               <svg className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />

@@ -4,11 +4,8 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import prisma from '../utils/prisma';
 import { PlatformAdminAction } from '@prisma/client';
-import { TOTP, generateSecret } from 'otplib';
+import * as otplib from 'otplib';
 import QRCode from 'qrcode';
-
-// Initialize TOTP instance
-const totp = new TOTP();
 
 const router = Router();
 
@@ -108,15 +105,8 @@ router.post('/login', async (req: Request, res: Response) => {
     });
 
     if (!admin) {
-      // Log failed login attempt (no admin found)
-      await logAdminAction({
-        adminId: 'unknown',
-        action: 'login_failed',
-        details: { email: email.toLowerCase(), reason: 'Admin not found' },
-        success: false,
-        errorMessage: 'Invalid credentials',
-        req,
-      });
+      // Cannot log to audit when admin not found (foreign key constraint)
+      // Just return 401 without logging
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
@@ -3351,10 +3341,14 @@ router.post('/security/totp/enable', authenticatePlatformAdmin, async (req: Requ
     }
 
     // Generate a new secret
-    const secret = generateSecret();
+    const secret = otplib.generateSecret();
 
     // Generate QR code URL
-    const otpauth = totp.keyuri(admin.email, 'AuditAI Platform Admin', secret);
+    const otpauth = otplib.generateURI({
+      issuer: 'AuditAI Platform Admin',
+      label: admin.email,
+      secret
+    });
     const qrCodeDataUrl = await QRCode.toDataURL(otpauth);
 
     // Temporarily store the secret (not enabled yet until verified)
@@ -3399,7 +3393,7 @@ router.post('/security/totp/verify', authenticatePlatformAdmin, async (req: Requ
     }
 
     // Verify the code
-    const isValid = totp.verify({ token: code, secret: adminWithSecret.totpSecret });
+    const isValid = otplib.verify({ token: code, secret: adminWithSecret.totpSecret });
 
     if (!isValid) {
       return res.status(400).json({ message: 'Invalid verification code. Please try again.' });
@@ -3455,7 +3449,7 @@ router.post('/security/totp/disable', authenticatePlatformAdmin, async (req: Req
     }
 
     // Verify TOTP code
-    const isCodeValid = totp.verify({ token: code, secret: adminWithPassword.totpSecret! });
+    const isCodeValid = otplib.verify({ token: code, secret: adminWithPassword.totpSecret! });
     if (!isCodeValid) {
       return res.status(400).json({ message: 'Invalid 2FA code' });
     }
@@ -3536,7 +3530,7 @@ router.post('/security/totp/validate', async (req: Request, res: Response) => {
     }
 
     // Verify TOTP code
-    const isValid = totp.verify({ token: code, secret: admin.totpSecret });
+    const isValid = otplib.verify({ token: code, secret: admin.totpSecret });
     if (!isValid) {
       await logAdminAction({
         adminId: admin.id,

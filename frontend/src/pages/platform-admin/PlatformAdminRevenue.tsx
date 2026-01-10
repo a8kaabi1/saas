@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { usePlatformAdmin } from '../../context/PlatformAdminContext';
 
 interface MRRHistory {
   month: string;
@@ -63,12 +64,12 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 export default function PlatformAdminRevenue() {
   const navigate = useNavigate();
+  const { token } = usePlatformAdmin();
   const [data, setData] = useState<RevenueData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const getAuthHeaders = () => {
-    const token = localStorage.getItem('platformAdminToken');
     return {
       'Authorization': `Bearer ${token}`,
       'Content-Type': 'application/json',
@@ -76,8 +77,10 @@ export default function PlatformAdminRevenue() {
   };
 
   useEffect(() => {
-    fetchRevenueData();
-  }, []);
+    if (token) {
+      fetchRevenueData();
+    }
+  }, [token]);
 
   const fetchRevenueData = async () => {
     try {
