@@ -72,6 +72,7 @@ import { GdprDashboard } from './pages/GdprDashboard';
 import { VulnerabilityDashboard } from './pages/VulnerabilityDashboard';
 import { PciDssDashboard } from './pages/PciDssDashboard';
 import { PentestDashboard } from './pages/PentestDashboard';
+import { Iso27001Dashboard } from './pages/Iso27001Dashboard';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -408,6 +409,13 @@ function App() {
           <Route path="/pentest" element={
             <ProtectedRoute>
               <PentestDashboard />
+            </ProtectedRoute>
+          } />
+
+          {/* ISO 27001 Continuous Compliance Routes */}
+          <Route path="/iso27001" element={
+            <ProtectedRoute>
+              <Iso27001Dashboard />
             </ProtectedRoute>
           } />
 
