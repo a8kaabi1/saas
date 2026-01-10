@@ -37,6 +37,7 @@ import rbacRoutes from './routes/rbac';
 import ssoRoutes from './routes/sso';
 import soc2Routes from './routes/soc2';
 import gdprRoutes from './routes/gdpr';
+import vulnerabilitiesRoutes from './routes/vulnerabilities';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -94,6 +95,7 @@ app.use('/api/rbac', rbacRoutes);
 app.use('/api/sso', ssoRoutes);
 app.use('/api/soc2', soc2Routes);
 app.use('/api/gdpr', gdprRoutes);
+app.use('/api/vulnerabilities', vulnerabilitiesRoutes);
 
 // Public routes (no authentication required)
 app.use('/api/public', publicRoutes);

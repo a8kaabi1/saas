@@ -54,6 +54,11 @@ model Organization {
   remediationPlans     RemediationPlan[]
   customRoles          CustomRole[]
 
+  // Vulnerability Management
+  vulnerabilities      Vulnerability[]
+  vulnerabilityScanners VulnerabilityScanner[]
+  vulnerabilitySlaConfigs VulnerabilitySlaConfig[]
+
   @@map("organizations")
 }
 
@@ -103,6 +108,14 @@ model User {
   apiKeysCreated      ApiKey[]
   linkedPolicyEvidence AuditPolicyEvidence[]
   aiUsage             AiUsage[]
+
+  // Vulnerability Management
+  assignedVulnerabilities     Vulnerability[]
+  vulnerabilityActivities     VulnerabilityActivity[]
+  remediationsAssigned        VulnerabilityRemediation[] @relation("RemediationAssignee")
+  remediationsVerified        VulnerabilityRemediation[] @relation("RemediationVerifier")
+  riskAcceptancesSubmitted    VulnerabilityRiskAcceptance[] @relation("RiskAcceptanceAcceptor")
+  riskAcceptancesApproved     VulnerabilityRiskAcceptance[] @relation("RiskAcceptanceApprover")
 
   @@map("users")
 }
@@ -2193,4 +2206,225 @@ model GdprDashboardMetrics {
   lastUpdatedAt           DateTime @default(now()) @map("last_updated_at")
 
   @@map("gdpr_dashboard_metrics")
+}
+
+// ============================================================
+// Vulnerability Management
+// ============================================================
+
+enum VulnerabilitySeverity {
+  critical
+  high
+  medium
+  low
+  informational
+}
+
+enum VulnerabilityStatus {
+  open
+  in_progress
+  remediated
+  risk_accepted
+  false_positive
+  mitigated
+}
+
+enum VulnerabilitySource {
+  nessus
+  qualys
+  aws_inspector
+  manual
+  api
+  other
+}
+
+// Main Vulnerability model
+model Vulnerability {
+  id                String                @id @default(uuid())
+  organizationId    String                @map("organization_id")
+  cveId             String?               @map("cve_id")
+  title             String
+  description       String?
+  severity          VulnerabilitySeverity
+  cvssScore         Float?                @map("cvss_score")
+  cvssVector        String?               @map("cvss_vector")
+  status            VulnerabilityStatus   @default(open)
+  source            VulnerabilitySource
+  sourceId          String?               @map("source_id")
+  affectedAsset     String?               @map("affected_asset")
+  affectedComponent String?               @map("affected_component")
+  affectedVersion   String?               @map("affected_version")
+  fixedVersion      String?               @map("fixed_version")
+  exploitAvailable  Boolean               @default(false) @map("exploit_available")
+  exploitedInWild   Boolean               @default(false) @map("exploited_in_wild")
+  patchAvailable    Boolean               @default(false) @map("patch_available")
+  slaDeadline       DateTime?             @map("sla_deadline")
+  slaDaysRemaining  Int?                  @map("sla_days_remaining")
+  slaStatus         String?               @map("sla_status")
+  assignedToId      String?               @map("assigned_to_id")
+  detectedAt        DateTime              @default(now()) @map("detected_at")
+  confirmedAt       DateTime?             @map("confirmed_at")
+  remediatedAt      DateTime?             @map("remediated_at")
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @updatedAt @map("updated_at")
+
+  organization      Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assignedTo        User?                 @relation(fields: [assignedToId], references: [id])
+  activities        VulnerabilityActivity[]
+  remediations      VulnerabilityRemediation[]
+  riskAcceptances   VulnerabilityRiskAcceptance[]
+  scanResults       VulnerabilityScanResult[]
+
+  @@unique([organizationId, cveId, affectedAsset])
+  @@index([organizationId, status])
+  @@index([organizationId, severity])
+  @@index([organizationId, slaStatus])
+  @@index([cveId])
+  @@map("vulnerabilities")
+}
+
+// Vulnerability Activity/Timeline
+model VulnerabilityActivity {
+  id               String   @id @default(uuid())
+  vulnerabilityId  String   @map("vulnerability_id")
+  activityType     String   @map("activity_type")
+  description      String
+  previousStatus   String?  @map("previous_status")
+  newStatus        String?  @map("new_status")
+  performedById    String?  @map("performed_by_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  vulnerability    Vulnerability @relation(fields: [vulnerabilityId], references: [id], onDelete: Cascade)
+  performedBy      User?         @relation(fields: [performedById], references: [id])
+
+  @@index([vulnerabilityId])
+  @@map("vulnerability_activities")
+}
+
+// Remediation records
+model VulnerabilityRemediation {
+  id                String    @id @default(uuid())
+  vulnerabilityId   String    @map("vulnerability_id")
+  remediationType   String    @map("remediation_type")
+  description       String
+  steps             Json      @default("[]")
+  estimatedEffort   String?   @map("estimated_effort")
+  actualEffort      String?   @map("actual_effort")
+  assignedToId      String?   @map("assigned_to_id")
+  status            String    @default("pending")
+  startedAt         DateTime? @map("started_at")
+  completedAt       DateTime? @map("completed_at")
+  verifiedAt        DateTime? @map("verified_at")
+  verifiedById      String?   @map("verified_by_id")
+  notes             String?
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  vulnerability     Vulnerability @relation(fields: [vulnerabilityId], references: [id], onDelete: Cascade)
+  assignedTo        User?         @relation("RemediationAssignee", fields: [assignedToId], references: [id])
+  verifiedBy        User?         @relation("RemediationVerifier", fields: [verifiedById], references: [id])
+
+  @@index([vulnerabilityId])
+  @@map("vulnerability_remediations")
+}
+
+// Risk Acceptance records
+model VulnerabilityRiskAcceptance {
+  id                String    @id @default(uuid())
+  vulnerabilityId   String    @map("vulnerability_id")
+  justification     String
+  mitigatingControls String?  @map("mitigating_controls")
+  businessImpact    String?   @map("business_impact")
+  acceptedById      String    @map("accepted_by_id")
+  approvedById      String?   @map("approved_by_id")
+  expiresAt         DateTime  @map("expires_at")
+  status            String    @default("pending")
+  rejectionReason   String?   @map("rejection_reason")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  approvedAt        DateTime? @map("approved_at")
+
+  vulnerability     Vulnerability @relation(fields: [vulnerabilityId], references: [id], onDelete: Cascade)
+  acceptedBy        User          @relation("RiskAcceptanceAcceptor", fields: [acceptedById], references: [id])
+  approvedBy        User?         @relation("RiskAcceptanceApprover", fields: [approvedById], references: [id])
+
+  @@index([vulnerabilityId])
+  @@map("vulnerability_risk_acceptances")
+}
+
+// Scanner Integration
+model VulnerabilityScanner {
+  id                String    @id @default(uuid())
+  organizationId    String    @map("organization_id")
+  name              String
+  type              VulnerabilitySource
+  connectionConfig  Json      @default("{}") @map("connection_config")
+  lastSyncAt        DateTime? @map("last_sync_at")
+  syncFrequency     String?   @map("sync_frequency")
+  isEnabled         Boolean   @default(true) @map("is_enabled")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  organization      Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  scanResults       VulnerabilityScanResult[]
+
+  @@index([organizationId])
+  @@map("vulnerability_scanners")
+}
+
+// Scan Results
+model VulnerabilityScanResult {
+  id                String    @id @default(uuid())
+  scannerId         String    @map("scanner_id")
+  vulnerabilityId   String?   @map("vulnerability_id")
+  scanId            String    @map("scan_id")
+  rawData           Json      @default("{}") @map("raw_data")
+  importedAt        DateTime  @default(now()) @map("imported_at")
+
+  scanner           VulnerabilityScanner @relation(fields: [scannerId], references: [id], onDelete: Cascade)
+  vulnerability     Vulnerability?       @relation(fields: [vulnerabilityId], references: [id])
+
+  @@index([scannerId])
+  @@index([vulnerabilityId])
+  @@map("vulnerability_scan_results")
+}
+
+// SLA Configuration
+model VulnerabilitySlaConfig {
+  id                String                @id @default(uuid())
+  organizationId    String                @map("organization_id")
+  severity          VulnerabilitySeverity
+  remediationDays   Int                   @map("remediation_days")
+  escalationDays    Int?                  @map("escalation_days")
+  notifyOnBreach    Boolean               @default(true) @map("notify_on_breach")
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @updatedAt @map("updated_at")
+
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, severity])
+  @@map("vulnerability_sla_configs")
+}
+
+// Dashboard Metrics (aggregated for performance)
+model VulnerabilityDashboardMetrics {
+  id                      String   @id @default(uuid())
+  organizationId          String   @unique @map("organization_id")
+  totalVulnerabilities    Int      @default(0) @map("total_vulnerabilities")
+  openVulnerabilities     Int      @default(0) @map("open_vulnerabilities")
+  criticalOpen            Int      @default(0) @map("critical_open")
+  highOpen                Int      @default(0) @map("high_open")
+  mediumOpen              Int      @default(0) @map("medium_open")
+  lowOpen                 Int      @default(0) @map("low_open")
+  remediatedLast30d       Int      @default(0) @map("remediated_last_30d")
+  newLast30d              Int      @default(0) @map("new_last_30d")
+  overdueSla              Int      @default(0) @map("overdue_sla")
+  atRiskSla               Int      @default(0) @map("at_risk_sla")
+  avgRemediationDays      Float    @default(0) @map("avg_remediation_days")
+  riskAcceptedCount       Int      @default(0) @map("risk_accepted_count")
+  vulnsBySeverity         Json     @default("{}") @map("vulns_by_severity")
+  vulnsBySource           Json     @default("{}") @map("vulns_by_source")
+  vulnsTrend              Json     @default("[]") @map("vulns_trend")
+  lastUpdatedAt           DateTime @default(now()) @map("last_updated_at")
+
+  @@map("vulnerability_dashboard_metrics")
 }
