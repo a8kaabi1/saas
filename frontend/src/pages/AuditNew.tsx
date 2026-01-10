@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { API_URL } from '../utils/api';
 
 interface Package {
   id: string;
@@ -130,9 +131,9 @@ export function AuditNew() {
     const fetchData = async () => {
       try {
         const [packagesRes, frameworksRes, aiSystemsRes] = await Promise.all([
-          fetch('http://localhost:3001/api/packages'),
-          fetch('http://localhost:3001/api/frameworks'),
-          fetch('http://localhost:3001/api/ai-systems', {
+          fetch(`${API_URL}/api/packages`),
+          fetch(`${API_URL}/api/frameworks`),
+          fetch(`${API_URL}/api/ai-systems`, {
             headers: {
               'Authorization': `Bearer ${token}`,
             },
@@ -162,7 +163,7 @@ export function AuditNew() {
     setError('');
 
     try {
-      const response = await fetch('http://localhost:3001/api/audits', {
+      const response = await fetch(`${API_URL}/api/audits`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

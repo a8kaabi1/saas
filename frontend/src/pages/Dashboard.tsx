@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import NotificationBell from '../components/NotificationBell';
 import AiUsageWidget from '../components/AiUsageWidget';
+import RiskPredictionsWidget from '../components/RiskPredictionsWidget';
+import RemediationWidget from '../components/RemediationWidget';
+import { API_URL } from '../utils/api';
 
 interface Subscription {
   status: string;
@@ -103,7 +106,7 @@ export function Dashboard() {
   useEffect(() => {
     const fetchSubscription = async () => {
       try {
-        const response = await fetch('http://localhost:3001/api/subscriptions/current', {
+        const response = await fetch(`${API_URL}/api/subscriptions/current`, {
           headers: {
             'Authorization': `Bearer ${token}`,
           },
@@ -128,7 +131,7 @@ export function Dashboard() {
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const response = await fetch('http://localhost:3001/api/dashboard/stats', {
+        const response = await fetch(`${API_URL}/api/dashboard/stats`, {
           headers: {
             'Authorization': `Bearer ${token}`,
           },
@@ -153,7 +156,7 @@ export function Dashboard() {
   useEffect(() => {
     const fetchRiskOverview = async () => {
       try {
-        const response = await fetch('http://localhost:3001/api/dashboard/risk-overview', {
+        const response = await fetch(`${API_URL}/api/dashboard/risk-overview`, {
           headers: {
             'Authorization': `Bearer ${token}`,
           },
@@ -178,7 +181,7 @@ export function Dashboard() {
   useEffect(() => {
     const fetchComplianceMatrix = async () => {
       try {
-        const response = await fetch('http://localhost:3001/api/dashboard/compliance-matrix', {
+        const response = await fetch(`${API_URL}/api/dashboard/compliance-matrix`, {
           headers: {
             'Authorization': `Bearer ${token}`,
           },
@@ -203,7 +206,7 @@ export function Dashboard() {
   useEffect(() => {
     const fetchActionItems = async () => {
       try {
-        const response = await fetch('http://localhost:3001/api/dashboard/action-items', {
+        const response = await fetch(`${API_URL}/api/dashboard/action-items`, {
           headers: {
             'Authorization': `Bearer ${token}`,
           },
@@ -228,7 +231,7 @@ export function Dashboard() {
   useEffect(() => {
     const fetchRecentAudits = async () => {
       try {
-        const response = await fetch('http://localhost:3001/api/dashboard/recent-activity', {
+        const response = await fetch(`${API_URL}/api/dashboard/recent-activity`, {
           headers: {
             'Authorization': `Bearer ${token}`,
           },
@@ -334,6 +337,7 @@ export function Dashboard() {
                 <Link to="/policies" className="text-sm font-medium text-gray-600 hover:text-gray-900">Policies</Link>
                 <Link to="/risks" className="text-sm font-medium text-gray-600 hover:text-gray-900">Risks</Link>
                 <Link to="/vendors" className="text-sm font-medium text-gray-600 hover:text-gray-900">Vendors</Link>
+                <Link to="/remediation" className="text-sm font-medium text-gray-600 hover:text-gray-900">Remediation</Link>
                 <Link to="/reports" className="text-sm font-medium text-gray-600 hover:text-gray-900">Reports</Link>
 
                 {/* Settings Dropdown */}
@@ -467,6 +471,13 @@ export function Dashboard() {
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Vendors
+              </Link>
+              <Link
+                to="/remediation"
+                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Remediation
               </Link>
               <Link
                 to="/reports"
@@ -1078,10 +1089,20 @@ export function Dashboard() {
           )}
         </div>
 
-        {/* AI Usage Widget + Quick Actions Row */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        {/* AI Widgets Row */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
           {/* AI Usage Widget */}
           <AiUsageWidget />
+
+          {/* AI Risk Predictions Widget */}
+          <RiskPredictionsWidget />
+
+          {/* Smart Remediation Widget */}
+          <RemediationWidget />
+        </div>
+
+        {/* Quick Actions Row */}
+        <div className="grid grid-cols-1 gap-6 mb-8">
 
           {/* Quick Actions - Only shown to non-viewers */}
           {canModify && (

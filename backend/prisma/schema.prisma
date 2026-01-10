@@ -47,6 +47,10 @@ model Organization {
   auditLogs            AuditLog[]
   aiUsage              AiUsage[]
   aiCreditTransactions AiCreditTransaction[]
+  aiPredictions        AiPrediction[]
+  riskTrendSnapshots   RiskTrendSnapshot[]
+  remediationPlans     RemediationPlan[]
+  customRoles          CustomRole[]
 
   @@map("organizations")
 }
@@ -258,6 +262,7 @@ model Control {
   evidenceControlLinks  EvidenceControlLink[]
   policyControlMappings PolicyControlMapping[]
   riskControlLinks      RiskControlLink[]
+  remediationPlans      RemediationPlan[]
 
   @@map("controls")
 }
@@ -436,6 +441,7 @@ model Audit {
   analysisJobs     AnalysisJob[]
   certificates     Certificate[]
   policyEvidence   AuditPolicyEvidence[]
+  remediationPlans RemediationPlan[]
 
   @@map("audits")
 }
@@ -500,6 +506,25 @@ model AuditResponse {
 // Evidence
 // ============================================================
 
+// Evidence classification document types
+enum EvidenceDocumentType {
+  policy              // Policy documents
+  procedure           // Standard operating procedures
+  certificate         // Certifications, attestations
+  audit_report        // Third-party audit reports
+  screenshot          // Screen captures
+  log_file            // System logs
+  configuration       // Config files
+  training_record     // Training materials/records
+  meeting_minutes     // Meeting documentation
+  contract            // Legal contracts
+  assessment          // Risk assessments, reviews
+  test_result         // Testing documentation
+  diagram             // Architecture/flow diagrams
+  checklist           // Checklists, forms
+  other               // Unclassified
+}
+
 model EvidenceFile {
   id               String   @id @default(uuid())
   organizationId   String   @map("organization_id")
@@ -514,9 +539,22 @@ model EvidenceFile {
   uploadedById     String   @map("uploaded_by_id")
   createdAt        DateTime @default(now()) @map("created_at")
 
+  // Evidence Auto-Classification fields (Features 283-286)
+  documentType         EvidenceDocumentType? @map("document_type")
+  classificationConfidence Float?            @map("classification_confidence")
+  classifiedAt         DateTime?             @map("classified_at")
+  autoTaggedControls   Json                  @default("[]") @map("auto_tagged_controls")
+  contentHash          String?               @map("content_hash")
+  isDuplicate          Boolean               @default(false) @map("is_duplicate")
+  duplicateOfId        String?               @map("duplicate_of_id")
+  extractedKeywords    Json                  @default("[]") @map("extracted_keywords")
+  classificationMetadata Json?               @map("classification_metadata")
+
   organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   audit         Audit                  @relation(fields: [auditId], references: [id], onDelete: Cascade)
   uploadedBy    User                   @relation(fields: [uploadedById], references: [id])
+  duplicateOf   EvidenceFile?          @relation("EvidenceDuplicates", fields: [duplicateOfId], references: [id])
+  duplicates    EvidenceFile[]         @relation("EvidenceDuplicates")
   questionLinks EvidenceQuestionLink[]
   controlLinks  EvidenceControlLink[]
 
@@ -775,6 +813,7 @@ model Risk {
   aiSystemLinks    RiskAiSystemLink[]
   controlLinks     RiskControlLink[]
   actionItems      RiskActionItem[]
+  remediationPlans RemediationPlan[]
 
   @@map("risks")
 }
@@ -978,6 +1017,17 @@ model SlackIntegration {
 
 enum SsoProvider {
   azure_ad
+  google_workspace
+  okta
+  saml_generic
+}
+
+enum ScimProvisioningAction {
+  create_user
+  update_user
+  deactivate_user
+  reactivate_user
+  sync_groups
 }
 
 model SsoConfiguration {
@@ -986,13 +1036,70 @@ model SsoConfiguration {
   provider       SsoProvider
   clientId       String      @map("client_id")
   tenantId       String      @map("tenant_id")
+  clientSecret   String?     @map("client_secret") // Encrypted
   isActive       Boolean     @default(false) @map("is_active")
   createdAt      DateTime    @default(now()) @map("created_at")
   updatedAt      DateTime    @updatedAt @map("updated_at")
 
+  // SAML 2.0 configuration
+  samlEntityId      String?  @map("saml_entity_id")
+  samlAcsUrl        String?  @map("saml_acs_url")
+  samlSloUrl        String?  @map("saml_slo_url")
+  samlCertificate   String?  @map("saml_certificate") // X.509 certificate
+  samlMetadataUrl   String?  @map("saml_metadata_url")
+  samlSigningAlgo   String   @default("sha256") @map("saml_signing_algo")
+  samlNameIdFormat  String   @default("email") @map("saml_name_id_format")
+
+  // OAuth/OIDC configuration
+  authorizationUrl  String?  @map("authorization_url")
+  tokenUrl          String?  @map("token_url")
+  userInfoUrl       String?  @map("user_info_url")
+  scopes            String[] @default([])
+
+  // JIT (Just-in-Time) provisioning settings
+  jitProvisioningEnabled Boolean @default(false) @map("jit_provisioning_enabled")
+  jitDefaultRole         String? @map("jit_default_role")
+  jitAutoAssignGroups    Json    @default("[]") @map("jit_auto_assign_groups")
+  jitAttributeMappings   Json    @default("{}") @map("jit_attribute_mappings")
+
+  // SCIM configuration
+  scimEnabled           Boolean  @default(false) @map("scim_enabled")
+  scimEndpoint          String?  @map("scim_endpoint")
+  scimBearerToken       String?  @map("scim_bearer_token") // Encrypted
+  scimSyncGroups        Boolean  @default(false) @map("scim_sync_groups")
+  scimAutoProvision     Boolean  @default(false) @map("scim_auto_provision")
+  scimAutoDeprovision   Boolean  @default(false) @map("scim_auto_deprovision")
+  scimLastSyncAt        DateTime? @map("scim_last_sync_at")
+
+  // Domain restrictions
+  allowedDomains        String[] @default([]) @map("allowed_domains")
+  enforceOnlySSO        Boolean  @default(false) @map("enforce_only_sso")
+
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  scimLogs     ScimProvisioningLog[]
 
   @@map("sso_configurations")
+}
+
+// SCIM provisioning audit log
+model ScimProvisioningLog {
+  id               String                 @id @default(uuid())
+  ssoConfigId      String                 @map("sso_config_id")
+  action           ScimProvisioningAction
+  externalUserId   String?                @map("external_user_id")
+  internalUserId   String?                @map("internal_user_id")
+  userEmail        String?                @map("user_email")
+  success          Boolean                @default(true)
+  errorMessage     String?                @map("error_message")
+  requestPayload   Json?                  @map("request_payload")
+  responsePayload  Json?                  @map("response_payload")
+  createdAt        DateTime               @default(now()) @map("created_at")
+
+  ssoConfig SsoConfiguration @relation(fields: [ssoConfigId], references: [id], onDelete: Cascade)
+
+  @@index([ssoConfigId, createdAt])
+  @@index([userEmail])
+  @@map("scim_provisioning_logs")
 }
 
 // ============================================================
@@ -1074,8 +1181,98 @@ model PlatformAdmin {
 }
 
 // ============================================================
-// Audit Logs
+// AI Risk Predictions
 // ============================================================
+
+enum PredictionType {
+  compliance_drift
+  risk_escalation
+  control_gap
+  evidence_expiry
+}
+
+enum PredictionSeverity {
+  low
+  medium
+  high
+  critical
+}
+
+model AiPrediction {
+  id               String             @id @default(uuid())
+  organizationId   String             @map("organization_id")
+  type             PredictionType
+  severity         PredictionSeverity
+  title            String
+  description      String
+  confidence       Float              // 0.0 to 1.0
+  predictedDate    DateTime?          @map("predicted_date")
+  riskScore        Float              @map("risk_score") // 0-100
+  factors          Json               @default("[]") // Contributing factors
+  recommendations  Json               @default("[]") // Recommended actions
+  relatedAuditId   String?            @map("related_audit_id")
+  relatedRiskId    String?            @map("related_risk_id")
+  relatedControlId String?            @map("related_control_id")
+  isAcknowledged   Boolean            @default(false) @map("is_acknowledged")
+  acknowledgedById String?            @map("acknowledged_by_id")
+  acknowledgedAt   DateTime?          @map("acknowledged_at")
+  isResolved       Boolean            @default(false) @map("is_resolved")
+  resolvedAt       DateTime?          @map("resolved_at")
+  expiresAt        DateTime?          @map("expires_at")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, severity])
+  @@index([organizationId, isResolved])
+  @@map("ai_predictions")
+}
+
+// Historical risk trends for ML training
+model RiskTrendSnapshot {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  snapshotDate   DateTime @map("snapshot_date")
+  overallScore   Float    @map("overall_score")
+  risksByCategory Json    @map("risks_by_category") // { category: count }
+  controlGaps    Int      @map("control_gaps")
+  openRisks      Int      @map("open_risks")
+  closedRisks    Int      @map("closed_risks")
+  auditScores    Json     @map("audit_scores") // Array of recent audit scores
+  metadata       Json     @default("{}")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, snapshotDate])
+  @@index([organizationId, snapshotDate])
+  @@map("risk_trend_snapshots")
+}
+
+// ============================================================
+// Enhanced Audit Logs (Features 287-291)
+// ============================================================
+
+enum AuditLogSeverity {
+  info
+  warning
+  error
+  critical
+}
+
+enum AuditLogCategory {
+  authentication     // Login, logout, password changes
+  authorization      // Permission changes, role assignments
+  data_access        // Read operations on sensitive data
+  data_modification  // Create, update, delete operations
+  configuration      // System settings changes
+  security           // Security-related events
+  compliance         // Compliance-related actions
+  integration        // External system interactions
+  system             // System events
+}
 
 model AuditLog {
   id             String   @id @default(uuid())
@@ -1089,7 +1286,254 @@ model AuditLog {
   userAgent      String?  @map("user_agent")
   createdAt      DateTime @default(now()) @map("created_at")
 
+  // Enhanced Audit Logging fields (Feature 287-291)
+  severity         AuditLogSeverity  @default(info)
+  category         AuditLogCategory  @default(data_modification)
+  sessionId        String?           @map("session_id")
+  correlationId    String?           @map("correlation_id")
+  previousValue    Json?             @map("previous_value")
+  newValue         Json?             @map("new_value")
+  outcome          String            @default("success") // success, failure, partial
+  errorMessage     String?           @map("error_message")
+  durationMs       Int?              @map("duration_ms")
+  geoLocation      Json?             @map("geo_location") // { country, city, region }
+  deviceInfo       Json?             @map("device_info") // { browser, os, device }
+
+  // Immutable storage fields
+  integrityHash    String?           @map("integrity_hash") // SHA-256 of log content
+  previousHash     String?           @map("previous_hash") // Hash chain for immutability
+  exportedAt       DateTime?         @map("exported_at") // When exported to SIEM
+  exportedTo       String?           @map("exported_to") // SIEM system identifier
+  retentionDate    DateTime?         @map("retention_date") // When to delete (based on policy)
+
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
+  @@index([organizationId, createdAt])
+  @@index([organizationId, category])
+  @@index([organizationId, severity])
+  @@index([organizationId, action])
+  @@index([userId, createdAt])
+  @@index([resourceType, resourceId])
+  @@index([correlationId])
+  @@index([retentionDate])
   @@map("audit_logs")
+}
+
+// Retention Policy Configuration
+model AuditLogRetentionPolicy {
+  id              String   @id @default(uuid())
+  organizationId  String   @unique @map("organization_id")
+
+  // Retention periods in days
+  defaultRetention Int     @default(365) @map("default_retention")
+  authRetention    Int     @default(730) @map("auth_retention") // 2 years for auth logs
+  securityRetention Int    @default(2555) @map("security_retention") // 7 years for security
+  complianceRetention Int  @default(2555) @map("compliance_retention") // 7 years for compliance
+
+  // Auto-export settings
+  autoExportEnabled Boolean @default(false) @map("auto_export_enabled")
+  siemEndpoint      String? @map("siem_endpoint")
+  siemApiKey        String? @map("siem_api_key")
+  siemFormat        String  @default("json") @map("siem_format") // json, cef, syslog
+
+  // Archive settings
+  archiveEnabled    Boolean @default(false) @map("archive_enabled")
+  archiveLocation   String? @map("archive_location") // S3, Azure Blob, etc.
+
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("audit_log_retention_policies")
+}
+
+// ============================================================
+// Advanced RBAC (Features 292-296)
+// ============================================================
+
+// Permission modules/resources in the system
+enum RbacModule {
+  audits
+  ai_systems
+  risks
+  vendors
+  policies
+  certificates
+  users
+  organization
+  billing
+  reports
+  audit_logs
+  integrations
+  ai_credits
+}
+
+// Granular permission actions
+enum RbacAction {
+  create
+  read
+  update
+  delete
+  manage      // Full control including settings
+  approve     // Approval workflows
+  export      // Export data
+  share       // Share with external parties
+}
+
+// Custom role definition
+model CustomRole {
+  id               String   @id @default(uuid())
+  organizationId   String   @map("organization_id")
+  name             String
+  description      String?
+  isSystemRole     Boolean  @default(false) @map("is_system_role") // Built-in roles
+  parentRoleId     String?  @map("parent_role_id") // For role inheritance
+  priority         Int      @default(0) // Higher = more important
+  color            String?  // UI color coding
+  icon             String?  // UI icon
+  isActive         Boolean  @default(true) @map("is_active")
+  createdById      String?  @map("created_by_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parentRole       CustomRole?  @relation("RoleInheritance", fields: [parentRoleId], references: [id])
+  childRoles       CustomRole[] @relation("RoleInheritance")
+  permissions      RolePermission[]
+  userAssignments  UserRoleAssignment[]
+  resourcePermissions ResourcePermission[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, isActive])
+  @@map("custom_roles")
+}
+
+// Permission assignment to roles
+model RolePermission {
+  id          String     @id @default(uuid())
+  roleId      String     @map("role_id")
+  module      RbacModule
+  action      RbacAction
+  conditions  Json       @default("{}") // Additional conditions like "ownOnly", "departmentOnly"
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  role CustomRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, module, action])
+  @@index([roleId])
+  @@map("role_permissions")
+}
+
+// User role assignments (many-to-many with metadata)
+model UserRoleAssignment {
+  id            String    @id @default(uuid())
+  userId        String    @map("user_id")
+  roleId        String    @map("role_id")
+  isPrimary     Boolean   @default(false) @map("is_primary") // Primary role for the user
+  assignedById  String?   @map("assigned_by_id")
+  assignedAt    DateTime  @default(now()) @map("assigned_at")
+  expiresAt     DateTime? @map("expires_at") // For temporary assignments
+  reason        String?   // Why this role was assigned
+  isActive      Boolean   @default(true) @map("is_active")
+  revokedAt     DateTime? @map("revoked_at")
+  revokedById   String?   @map("revoked_by_id")
+  revokedReason String?   @map("revoked_reason")
+
+  role CustomRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([userId, isActive])
+  @@index([roleId])
+  @@index([expiresAt])
+  @@map("user_role_assignments")
+}
+
+// Resource-level permissions (e.g., specific audit, specific AI system)
+model ResourcePermission {
+  id           String     @id @default(uuid())
+  roleId       String?    @map("role_id")     // Can be role-based
+  userId       String?    @map("user_id")     // Or direct user assignment
+  resourceType RbacModule @map("resource_type")
+  resourceId   String     @map("resource_id") // Specific resource ID
+  action       RbacAction
+  grantedById  String?    @map("granted_by_id")
+  grantedAt    DateTime   @default(now()) @map("granted_at")
+  expiresAt    DateTime?  @map("expires_at")
+  reason       String?
+
+  role CustomRole? @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, resourceType, resourceId, action])
+  @@index([userId, resourceType, resourceId])
+  @@index([resourceType, resourceId])
+  @@index([expiresAt])
+  @@map("resource_permissions")
+}
+
+// ============================================================
+// Smart Remediation Plans
+// ============================================================
+
+enum RemediationPriority {
+  critical
+  high
+  medium
+  low
+}
+
+enum RemediationEffort {
+  small      // < 1 day
+  medium     // 1-5 days
+  large      // 1-2 weeks
+  xlarge     // > 2 weeks
+}
+
+enum RemediationStatus {
+  proposed       // AI-generated, awaiting review
+  accepted       // Approved by user
+  in_progress    // Being worked on
+  completed      // Done
+  rejected       // Not accepted
+  deferred       // Postponed for later
+}
+
+model RemediationPlan {
+  id                String              @id @default(uuid())
+  organizationId    String              @map("organization_id")
+  auditId           String?             @map("audit_id")
+  riskId            String?             @map("risk_id")
+  predictionId      String?             @map("prediction_id")
+  controlId         String?             @map("control_id")
+  title             String
+  description       String
+  priority          RemediationPriority
+  effortEstimate    RemediationEffort   @map("effort_estimate")
+  estimatedHours    Int?                @map("estimated_hours")
+  status            RemediationStatus   @default(proposed)
+  aiGenerated       Boolean             @default(true) @map("ai_generated")
+  aiConfidence      Float?              @map("ai_confidence") // 0-1 confidence score
+  aiReasoning       String?             @map("ai_reasoning")
+  implementationSteps Json              @default("[]") @map("implementation_steps")
+  resources         Json                @default("[]") // Links, docs, templates
+  assignedToId      String?             @map("assigned_to_id")
+  dueDate           DateTime?           @map("due_date")
+  acceptedAt        DateTime?           @map("accepted_at")
+  acceptedById      String?             @map("accepted_by_id")
+  startedAt         DateTime?           @map("started_at")
+  completedAt       DateTime?           @map("completed_at")
+  completedById     String?             @map("completed_by_id")
+  effectivenessScore Float?             @map("effectiveness_score") // Post-completion assessment
+  effectivenessNotes String?            @map("effectiveness_notes")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  audit        Audit?       @relation(fields: [auditId], references: [id], onDelete: SetNull)
+  risk         Risk?        @relation(fields: [riskId], references: [id], onDelete: SetNull)
+  control      Control?     @relation(fields: [controlId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status])
+  @@index([organizationId, priority])
+  @@index([auditId])
+  @@index([riskId])
+  @@map("remediation_plans")
 }

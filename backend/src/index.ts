@@ -29,6 +29,12 @@ import slackRoutes from './routes/slack';
 import invitationsRoutes from './routes/invitations';
 import aiCreditsRoutes from './routes/aiCredits';
 import platformAdminRoutes from './routes/platformAdmin';
+import predictionsRoutes from './routes/predictions';
+import remediationRoutes from './routes/remediation';
+import evidenceClassificationRoutes from './routes/evidenceClassification';
+import enhancedAuditLogsRoutes from './routes/enhancedAuditLogs';
+import rbacRoutes from './routes/rbac';
+import ssoRoutes from './routes/sso';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -78,6 +84,12 @@ app.use('/api/policies', policiesRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/slack', slackRoutes);
 app.use('/api/ai-credits', aiCreditsRoutes);
+app.use('/api/predictions', predictionsRoutes);
+app.use('/api/remediation', remediationRoutes);
+app.use('/api/evidence-classification', evidenceClassificationRoutes);
+app.use('/api/enhanced-audit-logs', enhancedAuditLogsRoutes);
+app.use('/api/rbac', rbacRoutes);
+app.use('/api/sso', ssoRoutes);
 
 // Public routes (no authentication required)
 app.use('/api/public', publicRoutes);

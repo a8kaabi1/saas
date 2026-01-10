@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Shield, CheckCircle, XCircle, AlertTriangle, Calendar, Building2, FileText, Award, Search } from 'lucide-react';
+import { API_URL } from '../utils/api';
 
 interface CertificateVerification {
   valid: boolean;
@@ -45,7 +46,7 @@ export function VerifyCertificate() {
     setSearched(true);
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3001'}/api/public/verify-certificate/${encodeURIComponent(certNum.trim())}`);
+      const response = await fetch(`${API_URL}/api/public/verify-certificate/${encodeURIComponent(certNum.trim())}`);
       const data = await response.json();
 
       if (response.ok) {

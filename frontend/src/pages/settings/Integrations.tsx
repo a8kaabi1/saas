@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { PasswordConfirmModal } from '../../components/PasswordConfirmModal';
+import { API_URL } from '../../utils/api';
 
 interface ApiKey {
   id: string;
@@ -38,7 +39,22 @@ export function Integrations() {
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [showSsoModal, setShowSsoModal] = useState(false);
-  const [ssoConfig, setSsoConfig] = useState({ clientId: '', tenantId: '' });
+  const [ssoConfig, setSsoConfig] = useState<any>(null);
+  const [ssoForm, setSsoForm] = useState({
+    provider: 'azure_ad' as string,
+    clientId: '',
+    tenantId: '',
+    clientSecret: '',
+    isActive: false,
+    jitProvisioningEnabled: false,
+    jitDefaultRole: 'viewer',
+    scimEnabled: false,
+    allowedDomains: '',
+    enforceOnlySSO: false,
+    samlEntityId: '',
+    samlMetadataUrl: '',
+  });
+  const [ssoSaving, setSsoSaving] = useState(false);
 
   // Slack integration state
   const [showSlackModal, setShowSlackModal] = useState(false);
@@ -53,6 +69,73 @@ export function Integrations() {
 
   // Check if organization has Enterprise tier
   const isEnterpriseTier = subscription?.package?.slug === 'enterprise';
+
+  // Fetch SSO configuration
+  useEffect(() => {
+    const fetchSsoConfig = async () => {
+      try {
+        const response = await fetch('http://localhost:3001/api/sso/configuration', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (data.configured) {
+            setSsoConfig(data);
+            setSsoForm({
+              provider: data.provider || 'azure_ad',
+              clientId: data.clientId || '',
+              tenantId: data.tenantId || '',
+              clientSecret: '',
+              isActive: data.isActive || false,
+              jitProvisioningEnabled: data.jitProvisioningEnabled || false,
+              jitDefaultRole: data.jitDefaultRole || 'viewer',
+              scimEnabled: data.scimEnabled || false,
+              allowedDomains: (data.allowedDomains || []).join(', '),
+              enforceOnlySSO: data.enforceOnlySSO || false,
+              samlEntityId: data.samlEntityId || '',
+              samlMetadataUrl: data.samlMetadataUrl || '',
+            });
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch SSO config:', error);
+      }
+    };
+    if (token && isEnterpriseTier) {
+      fetchSsoConfig();
+    }
+  }, [token, isEnterpriseTier]);
+
+  const handleSaveSsoConfig = async () => {
+    setSsoSaving(true);
+    try {
+      const response = await fetch('http://localhost:3001/api/sso/configuration', {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ...ssoForm,
+          allowedDomains: ssoForm.allowedDomains.split(',').map(d => d.trim()).filter(Boolean),
+        }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setSsoConfig(data);
+        setMessage({ type: 'success', text: 'SSO configuration saved successfully!' });
+        setShowSsoModal(false);
+      } else {
+        const error = await response.json();
+        setMessage({ type: 'error', text: error.error || 'Failed to save SSO configuration' });
+      }
+    } catch (error) {
+      setMessage({ type: 'error', text: 'Failed to save SSO configuration' });
+    } finally {
+      setSsoSaving(false);
+    }
+  };
 
   useEffect(() => {
     // Fetch organization subscription info
@@ -539,62 +622,211 @@ export function Integrations() {
               <div className="absolute inset-0 bg-gray-500 opacity-75"></div>
             </div>
             <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-            <div className="inline-block align-bottom bg-white rounded-lg px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full sm:p-6">
+            <div className="inline-block align-bottom bg-white rounded-lg px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-2xl sm:w-full sm:p-6 max-h-[90vh] overflow-y-auto">
               <div>
                 <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-blue-100">
-                  <svg className="h-6 w-6 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M11.55 21L1.5 18.45v-2.1l10.05 2.5v2.15zm.9 0v-2.15L22.5 16.3v2.1L12.45 21zm-1.8-2.85L.6 15.6V4.4l10.05 2.55v11.2zm1.8 0V6.95L22.5 4.4v11.2l-10.05 2.55z"/>
+                  <svg className="h-6 w-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
                   </svg>
                 </div>
                 <div className="mt-3 text-center sm:mt-5">
                   <h3 className="text-lg leading-6 font-medium text-gray-900">
-                    Configure Azure AD SSO
+                    Configure Single Sign-On
                   </h3>
                   <div className="mt-2">
                     <p className="text-sm text-gray-500">
-                      Enter your Azure AD application details to enable single sign-on for your organization.
+                      Set up SSO with your identity provider for secure, seamless authentication.
                     </p>
                   </div>
                 </div>
               </div>
-              <div className="mt-5 space-y-4">
+
+              <div className="mt-5 space-y-6">
+                {/* Provider Selection */}
                 <div>
-                  <label htmlFor="clientId" className="block text-sm font-medium text-gray-700">
-                    Client ID (Application ID)
-                  </label>
-                  <input
-                    type="text"
-                    id="clientId"
-                    value={ssoConfig.clientId}
-                    onChange={(e) => setSsoConfig({ ...ssoConfig, clientId: e.target.value })}
-                    className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"
-                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                  />
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Identity Provider</label>
+                  <div className="grid grid-cols-2 gap-3">
+                    {[
+                      { id: 'azure_ad', name: 'Microsoft Azure AD', icon: '🔷' },
+                      { id: 'google_workspace', name: 'Google Workspace', icon: '🔴' },
+                      { id: 'okta', name: 'Okta', icon: '🔵' },
+                      { id: 'saml_generic', name: 'SAML 2.0 (Generic)', icon: '🔐' },
+                    ].map((provider) => (
+                      <button
+                        key={provider.id}
+                        type="button"
+                        onClick={() => setSsoForm({ ...ssoForm, provider: provider.id })}
+                        className={`p-3 border rounded-lg text-left flex items-center gap-2 ${
+                          ssoForm.provider === provider.id
+                            ? 'border-primary bg-primary/5 ring-2 ring-primary'
+                            : 'border-gray-300 hover:border-gray-400'
+                        }`}
+                      >
+                        <span className="text-xl">{provider.icon}</span>
+                        <span className="text-sm font-medium">{provider.name}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
+
+                {/* OAuth Configuration */}
+                {['azure_ad', 'google_workspace', 'okta'].includes(ssoForm.provider) && (
+                  <>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">Client ID</label>
+                      <input
+                        type="text"
+                        value={ssoForm.clientId}
+                        onChange={(e) => setSsoForm({ ...ssoForm, clientId: e.target.value })}
+                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"
+                        placeholder="Your OAuth client ID"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">Client Secret</label>
+                      <input
+                        type="password"
+                        value={ssoForm.clientSecret}
+                        onChange={(e) => setSsoForm({ ...ssoForm, clientSecret: e.target.value })}
+                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"
+                        placeholder={ssoConfig?.hasClientSecret ? '••••••••' : 'Your OAuth client secret'}
+                      />
+                    </div>
+                    {(ssoForm.provider === 'azure_ad' || ssoForm.provider === 'okta') && (
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700">
+                          {ssoForm.provider === 'azure_ad' ? 'Tenant ID' : 'Okta Domain'}
+                        </label>
+                        <input
+                          type="text"
+                          value={ssoForm.tenantId}
+                          onChange={(e) => setSsoForm({ ...ssoForm, tenantId: e.target.value })}
+                          className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"
+                          placeholder={ssoForm.provider === 'okta' ? 'your-domain.okta.com' : 'Your tenant ID'}
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* SAML Configuration */}
+                {ssoForm.provider === 'saml_generic' && (
+                  <>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">Entity ID</label>
+                      <input
+                        type="text"
+                        value={ssoForm.samlEntityId}
+                        onChange={(e) => setSsoForm({ ...ssoForm, samlEntityId: e.target.value })}
+                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"
+                        placeholder="https://idp.example.com/entity"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">Metadata URL</label>
+                      <input
+                        type="text"
+                        value={ssoForm.samlMetadataUrl}
+                        onChange={(e) => setSsoForm({ ...ssoForm, samlMetadataUrl: e.target.value })}
+                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"
+                        placeholder="https://idp.example.com/metadata.xml"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {/* Domain Restrictions */}
                 <div>
-                  <label htmlFor="tenantId" className="block text-sm font-medium text-gray-700">
-                    Tenant ID (Directory ID)
-                  </label>
+                  <label className="block text-sm font-medium text-gray-700">Allowed Email Domains</label>
                   <input
                     type="text"
-                    id="tenantId"
-                    value={ssoConfig.tenantId}
-                    onChange={(e) => setSsoConfig({ ...ssoConfig, tenantId: e.target.value })}
+                    value={ssoForm.allowedDomains}
+                    onChange={(e) => setSsoForm({ ...ssoForm, allowedDomains: e.target.value })}
                     className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"
-                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                    placeholder="example.com, acme.org (comma separated)"
                   />
+                  <p className="mt-1 text-xs text-gray-500">Leave empty to allow all domains</p>
+                </div>
+
+                {/* JIT Provisioning */}
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <div>
+                      <h4 className="text-sm font-medium text-gray-900">Just-in-Time Provisioning</h4>
+                      <p className="text-xs text-gray-500">Automatically create users on first SSO login</p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={ssoForm.jitProvisioningEnabled}
+                      onChange={(e) => setSsoForm({ ...ssoForm, jitProvisioningEnabled: e.target.checked })}
+                      className="h-4 w-4 text-primary border-gray-300 rounded"
+                    />
+                  </div>
+                  {ssoForm.jitProvisioningEnabled && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">Default Role</label>
+                      <select
+                        value={ssoForm.jitDefaultRole}
+                        onChange={(e) => setSsoForm({ ...ssoForm, jitDefaultRole: e.target.value })}
+                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"
+                      >
+                        <option value="viewer">Viewer</option>
+                        <option value="contributor">Contributor</option>
+                        <option value="audit_manager">Audit Manager</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {/* SCIM Provisioning */}
+                {['azure_ad', 'okta'].includes(ssoForm.provider) && (
+                  <div className="border border-gray-200 rounded-lg p-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <div>
+                        <h4 className="text-sm font-medium text-gray-900">SCIM Provisioning</h4>
+                        <p className="text-xs text-gray-500">Sync users automatically from your IdP</p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={ssoForm.scimEnabled}
+                        onChange={(e) => setSsoForm({ ...ssoForm, scimEnabled: e.target.checked })}
+                        className="h-4 w-4 text-primary border-gray-300 rounded"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Active & Enforce SSO */}
+                <div className="flex items-center gap-6">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={ssoForm.isActive}
+                      onChange={(e) => setSsoForm({ ...ssoForm, isActive: e.target.checked })}
+                      className="h-4 w-4 text-primary border-gray-300 rounded"
+                    />
+                    <span className="text-sm text-gray-700">Enable SSO</span>
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={ssoForm.enforceOnlySSO}
+                      onChange={(e) => setSsoForm({ ...ssoForm, enforceOnlySSO: e.target.checked })}
+                      className="h-4 w-4 text-primary border-gray-300 rounded"
+                    />
+                    <span className="text-sm text-gray-700">Enforce SSO only (disable password login)</span>
+                  </label>
                 </div>
               </div>
-              <div className="mt-5 sm:mt-6 sm:grid sm:grid-cols-2 sm:gap-3 sm:grid-flow-row-dense">
+
+              <div className="mt-6 sm:grid sm:grid-cols-2 sm:gap-3 sm:grid-flow-row-dense">
                 <button
                   type="button"
-                  className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-primary text-base font-medium text-white hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary sm:col-start-2 sm:text-sm"
-                  onClick={() => {
-                    setMessage({ type: 'success', text: 'SSO configuration saved successfully!' });
-                    setShowSsoModal(false);
-                  }}
+                  disabled={ssoSaving}
+                  className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-primary text-base font-medium text-white hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary sm:col-start-2 sm:text-sm disabled:opacity-50"
+                  onClick={handleSaveSsoConfig}
                 >
-                  Save Configuration
+                  {ssoSaving ? 'Saving...' : 'Save Configuration'}
                 </button>
                 <button
                   type="button"

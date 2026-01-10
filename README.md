@@ -62,7 +62,7 @@ AuditAI is a self-service AI compliance audit platform that automates evidence a
 
    Terminal 2 (Frontend):
    ```bash
-   cd frontend && npm run dev
+   cd frontend && cd
    ```
 
 4. **Access the application**

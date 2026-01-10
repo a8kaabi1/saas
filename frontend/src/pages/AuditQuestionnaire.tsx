@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Breadcrumb } from '../components/Breadcrumb';
+import { API_URL } from '../utils/api';
 
 interface Question {
   id: string;
@@ -431,7 +432,7 @@ export function AuditQuestionnaire() {
                     {frameworkName}
                   </h4>
                   <div className="flex flex-wrap gap-1">
-                    {questionsByFramework[frameworkName].map((q, idx) => {
+                    {questionsByFramework[frameworkName].map((q) => {
                       const globalIndex = questions.findIndex(gq => gq.id === q.id);
                       const isCurrentQuestion = globalIndex === currentQuestionIndex;
 

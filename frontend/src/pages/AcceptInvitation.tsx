@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { API_URL } from '../utils/api';
 
 interface InvitationDetails {
   email: string;
@@ -30,7 +31,7 @@ export function AcceptInvitation() {
 
   const fetchInvitationDetails = async () => {
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3001'}/api/invitations/${token}`);
+      const response = await fetch(`${API_URL}/api/invitations/${token}`);
       const data = await response.json();
 
       if (!response.ok) {
@@ -82,7 +83,7 @@ export function AcceptInvitation() {
     setSubmitting(true);
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3001'}/api/invitations/${token}/accept`, {
+      const response = await fetch(`${API_URL}/api/invitations/${token}/accept`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

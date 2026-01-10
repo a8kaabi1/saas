@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { API_URL } from '../utils/api';
 
 interface TourStep {
   id: number;
@@ -146,7 +147,7 @@ export function OnboardingTour() {
   const completeOnboarding = async () => {
     setIsCompleting(true);
     try {
-      const response = await fetch('http://localhost:3001/api/users/complete-onboarding', {
+      const response = await fetch(`${API_URL}/api/users/complete-onboarding`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,

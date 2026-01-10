@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Breadcrumb } from '../components/Breadcrumb';
+import { API_URL } from '../utils/api';
 
 interface EvidenceFile {
   id: string;
@@ -14,6 +15,13 @@ interface EvidenceFile {
     id: string;
     fullName: string;
   };
+  // Classification fields
+  documentType: string | null;
+  classificationConfidence: number | null;
+  classifiedAt: string | null;
+  isDuplicate: boolean;
+  duplicateOfId: string | null;
+  extractedKeywords: string[];
   questionLinks: Array<{
     id: string;
     question: {
@@ -23,6 +31,14 @@ interface EvidenceFile {
         code: string;
         title: string;
       };
+    };
+  }>;
+  controlLinks: Array<{
+    id: string;
+    control: {
+      id: string;
+      code: string;
+      name: string;
     };
   }>;
 }
@@ -54,7 +70,6 @@ interface UploadProgress {
 export function AuditEvidence() {
   const { id } = useParams<{ id: string }>();
   const { user, token } = useAuth();
-  const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [audit, setAudit] = useState<Audit | null>(null);
@@ -79,6 +94,17 @@ export function AuditEvidence() {
   const [editingEvidence, setEditingEvidence] = useState<EvidenceFile | null>(null);
   const [newDescription, setNewDescription] = useState('');
   const [savingDescription, setSavingDescription] = useState(false);
+
+  // Classification state
+  const [classifying, setClassifying] = useState<string | null>(null);
+  const [classifyingAll, setClassifyingAll] = useState(false);
+  const [gapAnalysis, setGapAnalysis] = useState<{
+    totalControls: number;
+    coveredControls: number;
+    coveragePercent: number;
+    gaps: Array<{ controlCode: string; controlName: string; evidenceCount: number; status: string }>;
+  } | null>(null);
+  const [showGapModal, setShowGapModal] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
@@ -242,6 +268,124 @@ export function AuditEvidence() {
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
+  };
+
+  // Classification handlers
+  const handleClassifyEvidence = async (evidenceId: string) => {
+    setClassifying(evidenceId);
+    try {
+      const response = await fetch(`http://localhost:3001/api/evidence-classification/classify/${evidenceId}`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        // Update the evidence in state
+        setEvidenceFiles(prev => prev.map(e =>
+          e.id === evidenceId
+            ? { ...e, documentType: result.documentType, classificationConfidence: result.confidence, classifiedAt: new Date().toISOString(), extractedKeywords: result.keywords }
+            : e
+        ));
+      }
+    } catch (err) {
+      console.error('Classification failed:', err);
+    } finally {
+      setClassifying(null);
+    }
+  };
+
+  const handleClassifyAll = async () => {
+    setClassifyingAll(true);
+    try {
+      const response = await fetch(`http://localhost:3001/api/evidence-classification/classify-audit/${id}`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+
+      if (response.ok) {
+        await fetchData(); // Refresh all evidence
+      }
+    } catch (err) {
+      console.error('Batch classification failed:', err);
+    } finally {
+      setClassifyingAll(false);
+    }
+  };
+
+  const handleAutoTag = async (evidenceId: string) => {
+    try {
+      const response = await fetch(`http://localhost:3001/api/evidence-classification/auto-tag/${evidenceId}`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+
+      if (response.ok) {
+        await fetchData(); // Refresh to show new links
+      }
+    } catch (err) {
+      console.error('Auto-tag failed:', err);
+    }
+  };
+
+  const handleGapAnalysis = async () => {
+    try {
+      const response = await fetch(`http://localhost:3001/api/evidence-classification/gap-analysis/${id}`, {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setGapAnalysis(data);
+        setShowGapModal(true);
+      }
+    } catch (err) {
+      console.error('Gap analysis failed:', err);
+    }
+  };
+
+  const getDocumentTypeLabel = (type: string | null): string => {
+    if (!type) return 'Unclassified';
+    const labels: Record<string, string> = {
+      policy: 'Policy',
+      procedure: 'Procedure',
+      certificate: 'Certificate',
+      audit_report: 'Audit Report',
+      screenshot: 'Screenshot',
+      log_file: 'Log File',
+      configuration: 'Configuration',
+      training_record: 'Training Record',
+      meeting_minutes: 'Meeting Minutes',
+      contract: 'Contract',
+      assessment: 'Assessment',
+      test_result: 'Test Result',
+      diagram: 'Diagram',
+      checklist: 'Checklist',
+      other: 'Other',
+    };
+    return labels[type] || type;
+  };
+
+  const getDocumentTypeColor = (type: string | null): string => {
+    if (!type) return 'bg-gray-100 text-gray-600';
+    const colors: Record<string, string> = {
+      policy: 'bg-blue-100 text-blue-700',
+      procedure: 'bg-green-100 text-green-700',
+      certificate: 'bg-amber-100 text-amber-700',
+      audit_report: 'bg-purple-100 text-purple-700',
+      screenshot: 'bg-cyan-100 text-cyan-700',
+      log_file: 'bg-orange-100 text-orange-700',
+      configuration: 'bg-indigo-100 text-indigo-700',
+      training_record: 'bg-pink-100 text-pink-700',
+      meeting_minutes: 'bg-teal-100 text-teal-700',
+      contract: 'bg-red-100 text-red-700',
+      assessment: 'bg-violet-100 text-violet-700',
+      test_result: 'bg-lime-100 text-lime-700',
+      diagram: 'bg-sky-100 text-sky-700',
+      checklist: 'bg-emerald-100 text-emerald-700',
+      other: 'bg-gray-100 text-gray-600',
+    };
+    return colors[type] || 'bg-gray-100 text-gray-600';
   };
 
   const handleDeleteEvidence = async (evidenceId: string) => {
@@ -538,10 +682,33 @@ export function AuditEvidence() {
 
         {/* Evidence List */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200">
-          <div className="px-6 py-4 border-b border-gray-200">
+          <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
             <h2 className="text-lg font-semibold text-gray-900">
               Uploaded Evidence ({evidenceFiles.length})
             </h2>
+            {evidenceFiles.length > 0 && (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleClassifyAll}
+                  disabled={classifyingAll}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-sm bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 disabled:opacity-50"
+                >
+                  <svg className={`w-4 h-4 ${classifyingAll ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                  </svg>
+                  {classifyingAll ? 'Classifying...' : 'Auto-Classify All'}
+                </button>
+                <button
+                  onClick={handleGapAnalysis}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-sm bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                  Gap Analysis
+                </button>
+              </div>
+            )}
           </div>
 
           {evidenceFiles.length === 0 ? (
@@ -583,6 +750,40 @@ export function AuditEvidence() {
                       <div className="flex items-center gap-4 mt-2 text-xs text-gray-500">
                         <span>Uploaded by {evidence.uploadedBy.fullName}</span>
                         <span>{new Date(evidence.createdAt).toLocaleDateString()}</span>
+                      </div>
+
+                      {/* Document Classification */}
+                      <div className="flex items-center gap-2 mt-2">
+                        <span className={`px-2 py-0.5 rounded text-xs font-medium ${getDocumentTypeColor(evidence.documentType)}`}>
+                          {getDocumentTypeLabel(evidence.documentType)}
+                        </span>
+                        {evidence.classificationConfidence !== null && (
+                          <span className="text-xs text-gray-400">
+                            {Math.round(evidence.classificationConfidence * 100)}% confidence
+                          </span>
+                        )}
+                        {evidence.isDuplicate && (
+                          <span className="px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-700">
+                            Duplicate
+                          </span>
+                        )}
+                        {!evidence.documentType && (
+                          <button
+                            onClick={() => handleClassifyEvidence(evidence.id)}
+                            disabled={classifying === evidence.id}
+                            className="text-xs text-purple-600 hover:text-purple-700"
+                          >
+                            {classifying === evidence.id ? 'Classifying...' : 'Classify'}
+                          </button>
+                        )}
+                        {evidence.documentType && evidence.extractedKeywords?.length === 0 && (
+                          <button
+                            onClick={() => handleAutoTag(evidence.id)}
+                            className="text-xs text-blue-600 hover:text-blue-700"
+                          >
+                            Auto-tag
+                          </button>
+                        )}
                       </div>
 
                       {/* Linked Questions */}
@@ -744,6 +945,100 @@ export function AuditEvidence() {
                   className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors disabled:opacity-50"
                 >
                   {savingDescription ? 'Saving...' : 'Save Description'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Gap Analysis Modal */}
+        {showGapModal && gapAnalysis && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[80vh] overflow-hidden">
+              <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+                <h3 className="text-lg font-semibold text-gray-900">Evidence Gap Analysis</h3>
+                <button
+                  onClick={() => setShowGapModal(false)}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              <div className="p-6 overflow-y-auto max-h-[60vh]">
+                {/* Coverage Summary */}
+                <div className="grid grid-cols-3 gap-4 mb-6">
+                  <div className="text-center p-4 bg-blue-50 rounded-lg">
+                    <span className="text-2xl font-bold text-blue-600">{gapAnalysis.totalControls}</span>
+                    <p className="text-xs text-blue-600">Total Controls</p>
+                  </div>
+                  <div className="text-center p-4 bg-green-50 rounded-lg">
+                    <span className="text-2xl font-bold text-green-600">{gapAnalysis.coveredControls}</span>
+                    <p className="text-xs text-green-600">Covered</p>
+                  </div>
+                  <div className="text-center p-4 bg-purple-50 rounded-lg">
+                    <span className="text-2xl font-bold text-purple-600">{gapAnalysis.coveragePercent}%</span>
+                    <p className="text-xs text-purple-600">Coverage</p>
+                  </div>
+                </div>
+
+                {/* Coverage Bar */}
+                <div className="mb-6">
+                  <div className="flex items-center justify-between text-sm mb-1">
+                    <span className="text-gray-600">Evidence Coverage</span>
+                    <span className="font-medium">{gapAnalysis.coveragePercent}%</span>
+                  </div>
+                  <div className="w-full h-3 bg-gray-200 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${gapAnalysis.coveragePercent >= 80 ? 'bg-green-500' : gapAnalysis.coveragePercent >= 50 ? 'bg-yellow-500' : 'bg-red-500'}`}
+                      style={{ width: `${gapAnalysis.coveragePercent}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Gaps List */}
+                <div className="mb-4">
+                  <h4 className="font-medium text-gray-900 mb-3">Controls by Status</h4>
+                  <div className="space-y-2 max-h-48 overflow-y-auto">
+                    {gapAnalysis.gaps.slice(0, 20).map((gap, index) => (
+                      <div
+                        key={index}
+                        className={`flex items-center justify-between p-2 rounded-lg ${
+                          gap.status === 'missing' ? 'bg-red-50' :
+                          gap.status === 'low' ? 'bg-yellow-50' :
+                          gap.status === 'adequate' ? 'bg-blue-50' :
+                          'bg-green-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-sm">{gap.controlCode}</span>
+                          <span className="text-sm text-gray-600 truncate max-w-[200px]">{gap.controlName}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-gray-500">{gap.evidenceCount} files</span>
+                          <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                            gap.status === 'missing' ? 'bg-red-100 text-red-700' :
+                            gap.status === 'low' ? 'bg-yellow-100 text-yellow-700' :
+                            gap.status === 'adequate' ? 'bg-blue-100 text-blue-700' :
+                            'bg-green-100 text-green-700'
+                          }`}>
+                            {gap.status}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-gray-200">
+                <button
+                  onClick={() => setShowGapModal(false)}
+                  className="w-full px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover"
+                >
+                  Close
                 </button>
               </div>
             </div>

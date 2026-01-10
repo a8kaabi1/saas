@@ -1,6 +1,7 @@
 import { Navigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useState, useEffect } from 'react';
+import { API_URL } from '../utils/api';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -19,7 +20,7 @@ export function ProtectedRoute({ children, requiredRoles }: ProtectedRouteProps)
       if (!token) return;
 
       try {
-        const response = await fetch('http://localhost:3001/api/subscriptions/current', {
+        const response = await fetch(`${API_URL}/api/subscriptions/current`, {
           headers: { 'Authorization': `Bearer ${token}` },
         });
 

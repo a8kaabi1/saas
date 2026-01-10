@@ -92,6 +92,9 @@ export const authorize = (...allowedRoles: string[]) => {
 };
 
 // Middleware to check if subscription is active (not expired trial)
+// Alias for backward compatibility
+export const authenticateToken = authenticate;
+
 export const requireActiveSubscription = async (req: Request, res: Response, next: NextFunction) => {
   try {
     if (!req.user) {
@@ -125,8 +128,8 @@ export const requireActiveSubscription = async (req: Request, res: Response, nex
       }
     }
 
-    // Check if subscription is cancelled or expired
-    if (subscription.status === 'cancelled' || subscription.status === 'expired') {
+    // Check if subscription is canceled or expired
+    if (subscription.status === 'canceled' || subscription.status === 'expired') {
       return res.status(403).json({
         message: 'Your subscription has expired. Please upgrade to continue.',
         code: 'SUBSCRIPTION_EXPIRED',

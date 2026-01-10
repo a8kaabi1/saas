@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { API_URL } from '../utils/api';
 
 interface AiSystem {
   id: string;
@@ -54,7 +55,7 @@ export function AiSystemEdit() {
   useEffect(() => {
     const fetchAiSystem = async () => {
       try {
-        const response = await fetch(`http://localhost:3001/api/ai-systems/${id}`, {
+        const response = await fetch(`${API_URL}/api/ai-systems/${id}`, {
           headers: {
             'Authorization': `Bearer ${token}`,
           },
@@ -113,7 +114,7 @@ export function AiSystemEdit() {
     }
 
     try {
-      const response = await fetch(`http://localhost:3001/api/ai-systems/${id}`, {
+      const response = await fetch(`${API_URL}/api/ai-systems/${id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

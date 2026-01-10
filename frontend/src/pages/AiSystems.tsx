@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { UnsavedChangesWarning } from '../components/UnsavedChangesWarning';
+import { API_URL } from '../utils/api';
 
 interface AiSystem {
   id: string;
@@ -406,7 +407,7 @@ export function AiSystems() {
     setError('');
 
     try {
-      const response = await fetch('http://localhost:3001/api/ai-systems', {
+      const response = await fetch(`${API_URL}/api/ai-systems`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -438,7 +439,7 @@ export function AiSystems() {
 
   const fetchAiSystems = async () => {
     try {
-      const response = await fetch('http://localhost:3001/api/ai-systems', {
+      const response = await fetch(`${API_URL}/api/ai-systems`, {
         headers: {
           'Authorization': `Bearer ${token}`,
         },
@@ -459,7 +460,7 @@ export function AiSystems() {
 
   const fetchVendors = async () => {
     try {
-      const response = await fetch('http://localhost:3001/api/vendors', {
+      const response = await fetch(`${API_URL}/api/vendors`, {
         headers: {
           'Authorization': `Bearer ${token}`,
         },
@@ -479,7 +480,7 @@ export function AiSystems() {
   const handleDelete = async (system: AiSystem) => {
     setDeleting(system.id);
     try {
-      const response = await fetch(`http://localhost:3001/api/ai-systems/${system.id}`, {
+      const response = await fetch(`${API_URL}/api/ai-systems/${system.id}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -533,7 +534,7 @@ export function AiSystems() {
     setError('');
 
     try {
-      const response = await fetch('http://localhost:3001/api/ai-systems/bulk-delete', {
+      const response = await fetch(`${API_URL}/api/ai-systems/bulk-delete`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -569,7 +570,7 @@ export function AiSystems() {
       const formData = new FormData();
       formData.append('file', file);
 
-      const response = await fetch(`http://localhost:3001/api/ai-systems/import?duplicateMode=${duplicateMode}`, {
+      const response = await fetch(`${API_URL}/api/ai-systems/import?duplicateMode=${duplicateMode}`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -621,7 +622,7 @@ export function AiSystems() {
       }
 
       const queryString = params.toString();
-      const url = `http://localhost:3001/api/ai-systems/export${queryString ? `?${queryString}` : ''}`;
+      const url = `${API_URL}/api/ai-systems/export${queryString ? `?${queryString}` : ''}`;
 
       const response = await fetch(url, {
         headers: {
@@ -1546,10 +1547,6 @@ export function AiSystems() {
                   page === 1 ||
                   page === totalPages ||
                   (page >= currentPage - 1 && page <= currentPage + 1);
-
-                // Show ellipsis
-                const showEllipsisBefore = page === currentPage - 1 && currentPage > 3;
-                const showEllipsisAfter = page === currentPage + 1 && currentPage < totalPages - 2;
 
                 if (!showPage && page !== 2 && page !== totalPages - 1) {
                   return null;

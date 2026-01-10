@@ -77,3 +77,28 @@ frontend/.vite/
 
 # PDF outputs
 *.pdf.tmp
+*.pdf
+
+# Test files (local testing artifacts)
+test-*
+*.test.json
+*.test.csv
+
+# Development artifacts
+app_spec.txt
+claude-progress.txt
+features.db
+create-ai-systems.sh
+
+# Playwright MCP
+.playwright-mcp/
+
+# AI prompts (internal)
+prompts/
+
+# Claude settings
+.claude/
+.claude_settings.json
+
+# SQLite databases
+*.db

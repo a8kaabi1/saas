@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Breadcrumb } from '../components/Breadcrumb';
+import { API_URL } from '../utils/api';
 
 interface Framework {
   id: string;
@@ -114,7 +115,6 @@ const auditStatusColors: Record<string, string> = {
 
 export function AiSystemDetail() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const { token, user } = useAuth();
 
   const [aiSystem, setAiSystem] = useState<AiSystem | null>(null);
@@ -133,7 +133,7 @@ export function AiSystemDetail() {
   useEffect(() => {
     const fetchAiSystem = async () => {
       try {
-        const response = await fetch(`http://localhost:3001/api/ai-systems/${id}`, {
+        const response = await fetch(`${API_URL}/api/ai-systems/${id}`, {
           headers: {
             'Authorization': `Bearer ${token}`,
           },
@@ -176,7 +176,7 @@ export function AiSystemDetail() {
     setStatusMessage(null);
 
     try {
-      const response = await fetch(`http://localhost:3001/api/ai-systems/${id}`, {
+      const response = await fetch(`${API_URL}/api/ai-systems/${id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -190,7 +190,7 @@ export function AiSystemDetail() {
         throw new Error(data.message || 'Failed to update lifecycle status');
       }
 
-      const data = await response.json();
+      await response.json();
       setAiSystem(prev => prev ? { ...prev, lifecycleStatus: newStatus } : null);
       setStatusMessage({
         type: 'success',

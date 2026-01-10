@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Breadcrumb } from '../components/Breadcrumb';
+import { API_URL } from '../utils/api';
 
 interface AuditResponse {
   id: string;
@@ -93,6 +94,8 @@ export function AuditDetail() {
   const [certificate, setCertificate] = useState<{ id: string; certificateNumber: string } | null>(null);
   const [downloadingCertificate, setDownloadingCertificate] = useState(false);
   const [generatingCertificate, setGeneratingCertificate] = useState(false);
+  const [generatingRemediation, setGeneratingRemediation] = useState(false);
+  const [remediationSuccess, setRemediationSuccess] = useState<string | null>(null);
 
   // Analysis status state
   const [analysisStatus, setAnalysisStatus] = useState<{
@@ -118,7 +121,7 @@ export function AuditDetail() {
   useEffect(() => {
     const fetchAudit = async () => {
       try {
-        const response = await fetch(`http://localhost:3001/api/audits/${id}`, {
+        const response = await fetch(`${API_URL}/api/audits/${id}`, {
           headers: {
             'Authorization': `Bearer ${token}`,
           },
@@ -151,7 +154,7 @@ export function AuditDetail() {
       if (!audit || audit.status !== 'completed') return;
 
       try {
-        const response = await fetch(`http://localhost:3001/api/certificates?auditId=${audit.id}`, {
+        const response = await fetch(`${API_URL}/api/certificates?auditId=${audit.id}`, {
           headers: {
             'Authorization': `Bearer ${token}`,
           },
@@ -178,7 +181,7 @@ export function AuditDetail() {
       if (!['draft', 'questionnaire_in_progress'].includes(audit.status)) return;
 
       try {
-        const response = await fetch(`http://localhost:3001/api/audits/${audit.id}/questions`, {
+        const response = await fetch(`${API_URL}/api/audits/${audit.id}/questions`, {
           headers: {
             'Authorization': `Bearer ${token}`,
           },
@@ -208,7 +211,7 @@ export function AuditDetail() {
       if (!['analysis_in_progress', 'review_pending', 'questionnaire_in_progress', 'evidence_pending'].includes(audit.status)) return;
 
       try {
-        const response = await fetch(`http://localhost:3001/api/audits/${audit.id}/analysis/status`, {
+        const response = await fetch(`${API_URL}/api/audits/${audit.id}/analysis/status`, {
           headers: {
             'Authorization': `Bearer ${token}`,
           },
@@ -230,7 +233,7 @@ export function AuditDetail() {
     if (audit?.status === 'analysis_in_progress') {
       interval = setInterval(async () => {
         try {
-          const response = await fetch(`http://localhost:3001/api/audits/${audit.id}/analysis/status`, {
+          const response = await fetch(`${API_URL}/api/audits/${audit.id}/analysis/status`, {
             headers: {
               'Authorization': `Bearer ${token}`,
             },
@@ -243,7 +246,7 @@ export function AuditDetail() {
             // If analysis completed or failed, refresh the audit data
             if (data.status === 'completed' || data.status === 'failed') {
               // Refresh audit data
-              const auditResponse = await fetch(`http://localhost:3001/api/audits/${id}`, {
+              const auditResponse = await fetch(`${API_URL}/api/audits/${id}`, {
                 headers: {
                   'Authorization': `Bearer ${token}`,
                 },
@@ -274,7 +277,7 @@ export function AuditDetail() {
     setError('');
 
     try {
-      const response = await fetch(`http://localhost:3001/api/audits/${audit.id}/analyze/retry`, {
+      const response = await fetch(`${API_URL}/api/audits/${audit.id}/analyze/retry`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -312,7 +315,7 @@ export function AuditDetail() {
     setError('');
 
     try {
-      const response = await fetch(`http://localhost:3001/api/audits/${audit.id}/analyze`, {
+      const response = await fetch(`${API_URL}/api/audits/${audit.id}/analyze`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -350,7 +353,7 @@ export function AuditDetail() {
 
     setDeleting(true);
     try {
-      const response = await fetch(`http://localhost:3001/api/audits/${id}`, {
+      const response = await fetch(`${API_URL}/api/audits/${id}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -371,7 +374,7 @@ export function AuditDetail() {
   const handleDownloadReport = async () => {
     setDownloadingReport(true);
     try {
-      const response = await fetch(`http://localhost:3001/api/reports/audit/${id}`, {
+      const response = await fetch(`${API_URL}/api/reports/audit/${id}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
         },
@@ -400,12 +403,40 @@ export function AuditDetail() {
     }
   };
 
+  const handleGenerateRemediation = async () => {
+    if (!audit) return;
+
+    setGeneratingRemediation(true);
+    setRemediationSuccess(null);
+    try {
+      const response = await fetch(`${API_URL}/api/remediation/generate/audit/${audit.id}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to generate remediation plans');
+      }
+
+      const data = await response.json();
+      setRemediationSuccess(`Generated ${data.length} remediation plan(s)`);
+      setTimeout(() => setRemediationSuccess(null), 5000);
+    } catch (err: any) {
+      setError(err.message || 'Failed to generate remediation plans');
+    } finally {
+      setGeneratingRemediation(false);
+    }
+  };
+
   const handleGenerateCertificate = async () => {
     if (!audit || !audit.certificationLevel) return;
 
     setGeneratingCertificate(true);
     try {
-      const response = await fetch('http://localhost:3001/api/certificates', {
+      const response = await fetch(`${API_URL}/api/certificates`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -438,7 +469,7 @@ export function AuditDetail() {
 
     setDownloadingCertificate(true);
     try {
-      const response = await fetch(`http://localhost:3001/api/certificates/${certificate.id}/download`, {
+      const response = await fetch(`${API_URL}/api/certificates/${certificate.id}/download`, {
         headers: {
           'Authorization': `Bearer ${token}`,
         },
@@ -590,6 +621,20 @@ export function AuditDetail() {
               </button>
             )}
 
+            {/* Generate Remediation Plans Button */}
+            {(audit.status === 'completed' || audit.status === 'in_progress') && (
+              <button
+                onClick={handleGenerateRemediation}
+                disabled={generatingRemediation}
+                className="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
+              >
+                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                </svg>
+                {generatingRemediation ? 'Generating...' : 'Generate Remediation'}
+              </button>
+            )}
+
             {canEditAudit && (
               <>
                 <Link
@@ -615,6 +660,21 @@ export function AuditDetail() {
             )}
           </div>
         </div>
+
+        {/* Remediation Success Message */}
+        {remediationSuccess && (
+          <div className="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg flex items-center justify-between">
+            <div className="flex items-center gap-2 text-green-700">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>{remediationSuccess}</span>
+            </div>
+            <a href="/remediation" className="text-green-700 underline hover:no-underline text-sm">
+              View Plans
+            </a>
+          </div>
+        )}
 
         {/* Audit Header */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">

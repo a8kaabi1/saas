@@ -18,6 +18,7 @@ import { Integrations } from './pages/settings/Integrations';
 import { Profile } from './pages/settings/Profile';
 import { Organization } from './pages/settings/Organization';
 import { AuditLogs } from './pages/settings/AuditLogs';
+import { RoleManagement } from './pages/settings/RoleManagement';
 import { AuditNew } from './pages/AuditNew';
 import { AuditDetail } from './pages/AuditDetail';
 import { AuditEdit } from './pages/AuditEdit';
@@ -35,6 +36,7 @@ import { PolicyNew } from './pages/PolicyNew';
 import { PolicyDetail } from './pages/PolicyDetail';
 import { PolicyEdit } from './pages/PolicyEdit';
 import { Reports } from './pages/Reports';
+import { Remediation } from './pages/Remediation';
 import { SessionTimeoutWarning } from './components/SessionTimeoutWarning';
 import { OnboardingTour } from './components/OnboardingTour';
 import { NotificationSettings } from './pages/settings/NotificationSettings';
@@ -257,6 +259,18 @@ function App() {
             </ProtectedRoute>
           } />
 
+          <Route path="/remediation" element={
+            <ProtectedRoute>
+              <Remediation />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/remediation/:id" element={
+            <ProtectedRoute>
+              <Remediation />
+            </ProtectedRoute>
+          } />
+
           {/* Admin-only routes */}
           <Route path="/settings/billing" element={
             <ProtectedRoute requiredRoles={ADMIN_ROLES}>
@@ -279,6 +293,12 @@ function App() {
           <Route path="/settings/audit-logs" element={
             <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
               <AuditLogs />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/settings/roles" element={
+            <ProtectedRoute requiredRoles={ADMIN_ROLES}>
+              <RoleManagement />
             </ProtectedRoute>
           } />
 

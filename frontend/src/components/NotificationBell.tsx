@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Link } from 'react-router-dom';
+import { API_URL } from '../utils/api';
 
 interface Notification {
   id: string;
@@ -23,7 +24,7 @@ export function NotificationBell() {
   // Fetch unread count and recent notifications
   const fetchNotifications = async () => {
     try {
-      const response = await fetch('http://localhost:3001/api/notifications?limit=10', {
+      const response = await fetch(`${API_URL}/api/notifications?limit=10`, {
         headers: {
           'Authorization': `Bearer ${token}`,
         },
@@ -63,7 +64,7 @@ export function NotificationBell() {
 
   const markAsRead = async (id: string) => {
     try {
-      await fetch(`http://localhost:3001/api/notifications/${id}/read`, {
+      await fetch(`${API_URL}/api/notifications/${id}/read`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -80,7 +81,7 @@ export function NotificationBell() {
 
   const markAllAsRead = async () => {
     try {
-      await fetch('http://localhost:3001/api/notifications/read-all', {
+      await fetch(`${API_URL}/api/notifications/read-all`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${token}`,

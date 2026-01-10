@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { API_URL } from '../../utils/api';
 
 interface NotificationPreferences {
   emailNotifications: boolean;
@@ -62,7 +63,7 @@ export function NotificationSettings() {
     setSuccess(null);
 
     try {
-      const response = await fetch('http://localhost:3001/api/notifications/preferences', {
+      const response = await fetch(`${API_URL}/api/notifications/preferences`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${token}`,
