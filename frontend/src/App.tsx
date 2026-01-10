@@ -25,6 +25,7 @@ import { AuditEdit } from './pages/AuditEdit';
 import { AuditQuestionnaire } from './pages/AuditQuestionnaire';
 import { AuditEvidence } from './pages/AuditEvidence';
 import { RiskDetail } from './pages/RiskDetail';
+import { RiskEdit } from './pages/RiskEdit';
 import { VendorDetail } from './pages/VendorDetail';
 import { AiSystemDetail } from './pages/AiSystemDetail';
 import { AiSystemEdit } from './pages/AiSystemEdit';
@@ -56,6 +57,15 @@ import { PlatformAdminUserDetail } from './pages/platform-admin/PlatformAdminUse
 import { PlatformAdminAuditLogs } from './pages/platform-admin/PlatformAdminAuditLogs';
 import PlatformAdminSecurity from './pages/platform-admin/PlatformAdminSecurity';
 import PlatformAdminRevenue from './pages/platform-admin/PlatformAdminRevenue';
+import { PlatformAdminUsageAnalytics } from './pages/platform-admin/PlatformAdminUsageAnalytics';
+import { PlatformAdminReports } from './pages/platform-admin/PlatformAdminReports';
+import { PlatformAdminAnnouncements } from './pages/platform-admin/PlatformAdminAnnouncements';
+import { PlatformAdminEmail } from './pages/platform-admin/PlatformAdminEmail';
+import { PlatformAdminSupport } from './pages/platform-admin/PlatformAdminSupport';
+import { PlatformAdminMaintenance } from './pages/platform-admin/PlatformAdminMaintenance';
+import { PlatformAdminConfiguration } from './pages/platform-admin/PlatformAdminConfiguration';
+import { PlatformAdminAdmins } from './pages/platform-admin/PlatformAdminAdmins';
+import { PlatformAdminCollaboration } from './pages/platform-admin/PlatformAdminCollaboration';
 
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
@@ -143,6 +153,51 @@ function App() {
           <Route path="/platform-admin/revenue" element={
             <PlatformAdminProvider>
               <PlatformAdminRevenue />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/usage" element={
+            <PlatformAdminProvider>
+              <PlatformAdminUsageAnalytics />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/reports" element={
+            <PlatformAdminProvider>
+              <PlatformAdminReports />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/announcements" element={
+            <PlatformAdminProvider>
+              <PlatformAdminAnnouncements />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/email" element={
+            <PlatformAdminProvider>
+              <PlatformAdminEmail />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/support" element={
+            <PlatformAdminProvider>
+              <PlatformAdminSupport />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/maintenance" element={
+            <PlatformAdminProvider>
+              <PlatformAdminMaintenance />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/configuration" element={
+            <PlatformAdminProvider>
+              <PlatformAdminConfiguration />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/admins" element={
+            <PlatformAdminProvider>
+              <PlatformAdminAdmins />
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/collaboration" element={
+            <PlatformAdminProvider>
+              <PlatformAdminCollaboration />
             </PlatformAdminProvider>
           } />
 
@@ -263,6 +318,13 @@ function App() {
           <Route path="/risks/:id" element={
             <ProtectedRoute>
               <RiskDetail />
+            </ProtectedRoute>
+          } />
+
+          {/* Risk edit view */}
+          <Route path="/risks/:id/edit" element={
+            <ProtectedRoute>
+              <RiskEdit />
             </ProtectedRoute>
           } />
 
