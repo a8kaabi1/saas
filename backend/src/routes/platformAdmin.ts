@@ -1403,4 +1403,354 @@ function formatUptime(seconds: number): string {
   return parts.join(' ') || '< 1m';
 }
 
+// ============================================================
+// Enhanced User Management (Feature 322)
+// ============================================================
+
+// Create user directly (without invitation)
+router.post('/users', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { email, fullName, password, role, organizationId } = req.body;
+
+    if (!email || !fullName || !password || !organizationId) {
+      return res.status(400).json({
+        message: 'Email, full name, password, and organization ID are required'
+      });
+    }
+
+    // Check if email already exists
+    const existingUser = await prisma.user.findUnique({
+      where: { email: email.toLowerCase() },
+    });
+
+    if (existingUser) {
+      return res.status(400).json({ message: 'Email already in use' });
+    }
+
+    // Check if organization exists
+    const organization = await prisma.organization.findUnique({
+      where: { id: organizationId },
+    });
+
+    if (!organization) {
+      return res.status(404).json({ message: 'Organization not found' });
+    }
+
+    if (organization.isArchived) {
+      return res.status(400).json({ message: 'Cannot add users to an archived organization' });
+    }
+
+    // Hash password
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    // Create user
+    const user = await prisma.user.create({
+      data: {
+        organizationId,
+        email: email.toLowerCase(),
+        passwordHash,
+        fullName,
+        role: role || 'contributor',
+        emailVerified: true, // Platform admin creates verified users
+        isActive: true,
+      },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        role: true,
+        createdAt: true,
+        organization: {
+          select: { id: true, name: true },
+        },
+      },
+    });
+
+    res.status(201).json({
+      message: 'User created successfully',
+      user,
+    });
+  } catch (error) {
+    console.error('Create user error:', error);
+    res.status(500).json({ message: 'Failed to create user' });
+  }
+});
+
+// Bulk import users from CSV data
+router.post('/users/bulk-import', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { users, organizationId } = req.body;
+
+    if (!Array.isArray(users) || users.length === 0) {
+      return res.status(400).json({ message: 'Users array is required and must not be empty' });
+    }
+
+    if (!organizationId) {
+      return res.status(400).json({ message: 'Organization ID is required' });
+    }
+
+    // Validate organization
+    const organization = await prisma.organization.findUnique({
+      where: { id: organizationId },
+    });
+
+    if (!organization) {
+      return res.status(404).json({ message: 'Organization not found' });
+    }
+
+    if (organization.isArchived) {
+      return res.status(400).json({ message: 'Cannot import users to an archived organization' });
+    }
+
+    const results = {
+      created: 0,
+      skipped: 0,
+      errors: [] as Array<{ email: string; error: string }>,
+    };
+
+    // Process each user
+    for (const userData of users) {
+      const { email, fullName, role, password } = userData;
+
+      if (!email || !fullName) {
+        results.errors.push({ email: email || 'unknown', error: 'Email and full name are required' });
+        results.skipped++;
+        continue;
+      }
+
+      try {
+        // Check if email already exists
+        const existingUser = await prisma.user.findUnique({
+          where: { email: email.toLowerCase() },
+        });
+
+        if (existingUser) {
+          results.errors.push({ email, error: 'Email already exists' });
+          results.skipped++;
+          continue;
+        }
+
+        // Generate random password if not provided
+        const userPassword = password || Math.random().toString(36).slice(-12) + 'A1!';
+        const passwordHash = await bcrypt.hash(userPassword, 10);
+
+        // Create user
+        await prisma.user.create({
+          data: {
+            organizationId,
+            email: email.toLowerCase(),
+            passwordHash,
+            fullName,
+            role: role || 'contributor',
+            emailVerified: true,
+            isActive: true,
+          },
+        });
+
+        results.created++;
+      } catch (error) {
+        results.errors.push({ email, error: 'Failed to create user' });
+        results.skipped++;
+      }
+    }
+
+    res.json({
+      message: `Import completed: ${results.created} created, ${results.skipped} skipped`,
+      results,
+    });
+  } catch (error) {
+    console.error('Bulk import error:', error);
+    res.status(500).json({ message: 'Failed to import users' });
+  }
+});
+
+// Transfer user between organizations
+router.post('/users/:id/transfer', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { targetOrganizationId, keepRole } = req.body;
+
+    if (!targetOrganizationId) {
+      return res.status(400).json({ message: 'Target organization ID is required' });
+    }
+
+    // Get user
+    const user = await prisma.user.findUnique({
+      where: { id },
+      include: { organization: { select: { name: true } } },
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Get target organization
+    const targetOrg = await prisma.organization.findUnique({
+      where: { id: targetOrganizationId },
+    });
+
+    if (!targetOrg) {
+      return res.status(404).json({ message: 'Target organization not found' });
+    }
+
+    if (targetOrg.isArchived) {
+      return res.status(400).json({ message: 'Cannot transfer user to an archived organization' });
+    }
+
+    if (user.organizationId === targetOrganizationId) {
+      return res.status(400).json({ message: 'User is already in this organization' });
+    }
+
+    // Transfer user
+    const updatedUser = await prisma.user.update({
+      where: { id },
+      data: {
+        organizationId: targetOrganizationId,
+        role: keepRole ? user.role : 'contributor', // Reset to contributor unless keepRole is true
+      },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        role: true,
+        organization: { select: { id: true, name: true } },
+      },
+    });
+
+    res.json({
+      message: `User transferred from ${user.organization.name} to ${targetOrg.name}`,
+      user: updatedUser,
+      previousOrganization: user.organization.name,
+    });
+  } catch (error) {
+    console.error('Transfer user error:', error);
+    res.status(500).json({ message: 'Failed to transfer user' });
+  }
+});
+
+// Force logout user (invalidate all sessions)
+router.post('/users/:id/force-logout', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    // Check if user exists
+    const user = await prisma.user.findUnique({
+      where: { id },
+      select: { id: true, email: true, fullName: true },
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Delete all user sessions
+    const deletedSessions = await prisma.userSession.deleteMany({
+      where: { userId: id },
+    });
+
+    res.json({
+      message: 'User logged out from all sessions',
+      user: {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+      },
+      sessionsInvalidated: deletedSessions.count,
+    });
+  } catch (error) {
+    console.error('Force logout error:', error);
+    res.status(500).json({ message: 'Failed to force logout user' });
+  }
+});
+
+// Bulk force logout users
+router.post('/users/bulk-force-logout', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { userIds } = req.body;
+
+    if (!Array.isArray(userIds) || userIds.length === 0) {
+      return res.status(400).json({ message: 'userIds must be a non-empty array' });
+    }
+
+    // Delete all sessions for the specified users
+    const deletedSessions = await prisma.userSession.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+
+    res.json({
+      message: 'Users logged out from all sessions',
+      usersAffected: userIds.length,
+      sessionsInvalidated: deletedSessions.count,
+    });
+  } catch (error) {
+    console.error('Bulk force logout error:', error);
+    res.status(500).json({ message: 'Failed to force logout users' });
+  }
+});
+
+// Update user role
+router.patch('/users/:id/role', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { role } = req.body;
+
+    const validRoles = ['org_admin', 'audit_manager', 'contributor', 'risk_vendor_manager', 'viewer'];
+    if (!role || !validRoles.includes(role)) {
+      return res.status(400).json({ message: 'Invalid role' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id } });
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id },
+      data: { role },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        role: true,
+      },
+    });
+
+    res.json({
+      message: 'User role updated',
+      user: updatedUser,
+      previousRole: user.role,
+    });
+  } catch (error) {
+    console.error('Update user role error:', error);
+    res.status(500).json({ message: 'Failed to update user role' });
+  }
+});
+
+// Delete user permanently
+router.delete('/users/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const user = await prisma.user.findUnique({
+      where: { id },
+      select: { id: true, email: true, fullName: true },
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Delete user (cascading will handle related records)
+    await prisma.user.delete({ where: { id } });
+
+    res.json({
+      message: 'User deleted permanently',
+      user,
+    });
+  } catch (error) {
+    console.error('Delete user error:', error);
+    res.status(500).json({ message: 'Failed to delete user' });
+  }
+});
+
 export default router;
