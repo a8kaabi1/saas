@@ -1180,7 +1180,80 @@ model PlatformAdmin {
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
+  auditLogs    PlatformAdminAuditLog[]
+
   @@map("platform_admins")
+}
+
+// Platform Admin Audit Log (Feature 324)
+enum PlatformAdminAction {
+  // Authentication
+  login
+  logout
+  login_failed
+
+  // User Management
+  user_view
+  user_create
+  user_update
+  user_delete
+  user_role_change
+  user_transfer
+  user_force_logout
+  user_bulk_import
+  user_bulk_force_logout
+
+  // Organization Management
+  organization_view
+  organization_create
+  organization_update
+  organization_archive
+  organization_restore
+
+  // Subscription Management
+  subscription_view
+  subscription_status_override
+  subscription_plan_change
+  subscription_extend_trial
+  subscription_refund
+
+  // AI Credits
+  credits_adjust
+  credits_view_transactions
+
+  // Invoice Management
+  invoice_view
+  invoice_create
+  invoice_update
+
+  // System
+  settings_change
+  export_data
+}
+
+model PlatformAdminAuditLog {
+  id               String              @id @default(uuid())
+  adminId          String              @map("admin_id")
+  action           PlatformAdminAction
+  resourceType     String?             @map("resource_type") // e.g., "user", "organization", "subscription"
+  resourceId       String?             @map("resource_id")   // ID of affected resource
+  resourceName     String?             @map("resource_name") // Human-readable name for display
+  details          Json                @default("{}") // Additional action details
+  previousValue    Json?               @map("previous_value") // State before change
+  newValue         Json?               @map("new_value")      // State after change
+  ipAddress        String?             @map("ip_address")
+  userAgent        String?             @map("user_agent")
+  success          Boolean             @default(true)
+  errorMessage     String?             @map("error_message")
+  createdAt        DateTime            @default(now()) @map("created_at")
+
+  admin PlatformAdmin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, createdAt])
+  @@index([action, createdAt])
+  @@index([resourceType, resourceId])
+  @@index([createdAt])
+  @@map("platform_admin_audit_logs")
 }
 
 // ============================================================

@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import prisma from '../utils/prisma';
+import { PlatformAdminAction } from '@prisma/client';
 
 const router = Router();
 
@@ -9,6 +10,48 @@ const router = Router();
 interface PlatformAdminJwtPayload {
   adminId: string;
   isPlatformAdmin: true;
+}
+
+// ============================================================
+// Audit Logging Utility (Feature 324)
+// ============================================================
+
+interface AuditLogParams {
+  adminId: string;
+  action: PlatformAdminAction;
+  resourceType?: string;
+  resourceId?: string;
+  resourceName?: string;
+  details?: Record<string, any>;
+  previousValue?: any;
+  newValue?: any;
+  success?: boolean;
+  errorMessage?: string;
+  req?: Request;
+}
+
+async function logAdminAction(params: AuditLogParams): Promise<void> {
+  try {
+    await prisma.platformAdminAuditLog.create({
+      data: {
+        adminId: params.adminId,
+        action: params.action,
+        resourceType: params.resourceType || null,
+        resourceId: params.resourceId || null,
+        resourceName: params.resourceName || null,
+        details: params.details || {},
+        previousValue: params.previousValue || null,
+        newValue: params.newValue || null,
+        ipAddress: params.req?.ip || params.req?.headers['x-forwarded-for'] as string || null,
+        userAgent: params.req?.headers['user-agent'] || null,
+        success: params.success ?? true,
+        errorMessage: params.errorMessage || null,
+      },
+    });
+  } catch (error) {
+    // Don't throw - audit logging should not break the main operation
+    console.error('Failed to log admin action:', error);
+  }
 }
 
 // Middleware to authenticate platform admin
@@ -59,15 +102,40 @@ router.post('/login', async (req: Request, res: Response) => {
     });
 
     if (!admin) {
+      // Log failed login attempt (no admin found)
+      await logAdminAction({
+        adminId: 'unknown',
+        action: 'login_failed',
+        details: { email: email.toLowerCase(), reason: 'Admin not found' },
+        success: false,
+        errorMessage: 'Invalid credentials',
+        req,
+      });
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
     if (!admin.isActive) {
+      await logAdminAction({
+        adminId: admin.id,
+        action: 'login_failed',
+        details: { email: admin.email, reason: 'Account disabled' },
+        success: false,
+        errorMessage: 'Account is disabled',
+        req,
+      });
       return res.status(403).json({ message: 'Account is disabled' });
     }
 
     const isValidPassword = await bcrypt.compare(password, admin.passwordHash);
     if (!isValidPassword) {
+      await logAdminAction({
+        adminId: admin.id,
+        action: 'login_failed',
+        details: { email: admin.email, reason: 'Invalid password' },
+        success: false,
+        errorMessage: 'Invalid credentials',
+        req,
+      });
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
@@ -83,6 +151,14 @@ router.post('/login', async (req: Request, res: Response) => {
       process.env.JWT_SECRET!,
       { expiresIn: '8h' }
     );
+
+    // Log successful login
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'login',
+      details: { email: admin.email },
+      req,
+    });
 
     res.json({
       token,
@@ -413,7 +489,7 @@ router.get('/organizations/:id', authenticatePlatformAdmin, async (req: Request,
           createdAt: true,
           completedAt: true,
           package: { select: { name: true } },
-          auditFrameworks: {
+          frameworks: {
             select: {
               framework: { select: { name: true } },
               score: true,
@@ -424,12 +500,12 @@ router.get('/organizations/:id', authenticatePlatformAdmin, async (req: Request,
         take: 20,
       }),
       // AI credits history (last 30 days)
-      prisma.aiCreditsTransaction.findMany({
+      prisma.aiCreditTransaction.findMany({
         where: { organizationId: id },
         select: {
           id: true,
           type: true,
-          amount: true,
+          credits: true,
           description: true,
           createdAt: true,
         },
@@ -538,6 +614,7 @@ router.post('/organizations/:id/impersonate', authenticatePlatformAdmin, async (
 // Create organization
 router.post('/organizations', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { name, industry, country, adminEmail, adminFullName, adminPassword, packageSlug } = req.body;
 
     if (!name || !adminEmail || !adminFullName || !adminPassword) {
@@ -613,6 +690,28 @@ router.post('/organizations', authenticatePlatformAdmin, async (req: Request, re
       return { organization, user };
     });
 
+    // Log organization creation
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'organization_create',
+      resourceType: 'organization',
+      resourceId: result.organization.id,
+      resourceName: result.organization.name,
+      details: {
+        slug: result.organization.slug,
+        industry,
+        country,
+        package: packageSlug || 'essential',
+        adminEmail: adminEmail.toLowerCase(),
+      },
+      newValue: {
+        id: result.organization.id,
+        name: result.organization.name,
+        slug: result.organization.slug,
+      },
+      req,
+    });
+
     res.status(201).json({
       message: 'Organization created successfully',
       organization: {
@@ -635,6 +734,7 @@ router.post('/organizations', authenticatePlatformAdmin, async (req: Request, re
 // Update organization
 router.patch('/organizations/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { id } = req.params;
     const { name, industry, country, aiCreditsBalance } = req.body;
 
@@ -666,6 +766,23 @@ router.patch('/organizations/:id', authenticatePlatformAdmin, async (req: Reques
       },
     });
 
+    // Log organization update
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'organization_update',
+      resourceType: 'organization',
+      resourceId: id,
+      resourceName: updatedOrg.name,
+      previousValue: {
+        name: organization.name,
+        industry: organization.industry,
+        country: organization.country,
+        aiCreditsBalance: organization.aiCreditsBalance,
+      },
+      newValue: updateData,
+      req,
+    });
+
     res.json({
       message: 'Organization updated successfully',
       organization: updatedOrg,
@@ -679,6 +796,7 @@ router.patch('/organizations/:id', authenticatePlatformAdmin, async (req: Reques
 // Archive organization (soft delete)
 router.post('/organizations/:id/archive', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { id } = req.params;
 
     const organization = await prisma.organization.findUnique({
@@ -711,6 +829,22 @@ router.post('/organizations/:id/archive', authenticatePlatformAdmin, async (req:
       data: { isActive: false },
     });
 
+    // Log organization archive
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'organization_archive',
+      resourceType: 'organization',
+      resourceId: id,
+      resourceName: organization.name,
+      details: {
+        usersDeactivated: organization._count.users,
+        auditsCount: organization._count.audits,
+      },
+      previousValue: { isArchived: false },
+      newValue: { isArchived: true },
+      req,
+    });
+
     res.json({
       message: 'Organization archived successfully',
       organizationId: id,
@@ -725,6 +859,7 @@ router.post('/organizations/:id/archive', authenticatePlatformAdmin, async (req:
 // Restore archived organization
 router.post('/organizations/:id/restore', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { id } = req.params;
 
     const organization = await prisma.organization.findUnique({
@@ -752,6 +887,19 @@ router.post('/organizations/:id/restore', authenticatePlatformAdmin, async (req:
     const reactivated = await prisma.user.updateMany({
       where: { organizationId: id },
       data: { isActive: true },
+    });
+
+    // Log organization restore
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'organization_restore',
+      resourceType: 'organization',
+      resourceId: id,
+      resourceName: organization.name,
+      details: { usersReactivated: reactivated.count },
+      previousValue: { isArchived: true },
+      newValue: { isArchived: false },
+      req,
     });
 
     res.json({
@@ -1410,6 +1558,7 @@ function formatUptime(seconds: number): string {
 // Create user directly (without invitation)
 router.post('/users', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { email, fullName, password, role, organizationId } = req.body;
 
     if (!email || !fullName || !password || !organizationId) {
@@ -1464,6 +1613,23 @@ router.post('/users', authenticatePlatformAdmin, async (req: Request, res: Respo
           select: { id: true, name: true },
         },
       },
+    });
+
+    // Log user creation
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'user_create',
+      resourceType: 'user',
+      resourceId: user.id,
+      resourceName: user.email,
+      details: {
+        fullName: user.fullName,
+        role: user.role,
+        organizationId,
+        organizationName: user.organization.name,
+      },
+      newValue: { id: user.id, email: user.email, role: user.role },
+      req,
     });
 
     res.status(201).json({
@@ -1567,6 +1733,7 @@ router.post('/users/bulk-import', authenticatePlatformAdmin, async (req: Request
 // Transfer user between organizations
 router.post('/users/:id/transfer', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { id } = req.params;
     const { targetOrganizationId, keepRole } = req.body;
 
@@ -1577,7 +1744,7 @@ router.post('/users/:id/transfer', authenticatePlatformAdmin, async (req: Reques
     // Get user
     const user = await prisma.user.findUnique({
       where: { id },
-      include: { organization: { select: { name: true } } },
+      include: { organization: { select: { id: true, name: true } } },
     });
 
     if (!user) {
@@ -1617,6 +1784,29 @@ router.post('/users/:id/transfer', authenticatePlatformAdmin, async (req: Reques
       },
     });
 
+    // Log user transfer
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'user_transfer',
+      resourceType: 'user',
+      resourceId: id,
+      resourceName: user.email,
+      details: {
+        keepRole,
+        previousRole: user.role,
+        newRole: updatedUser.role,
+      },
+      previousValue: {
+        organizationId: user.organization.id,
+        organizationName: user.organization.name,
+      },
+      newValue: {
+        organizationId: targetOrganizationId,
+        organizationName: targetOrg.name,
+      },
+      req,
+    });
+
     res.json({
       message: `User transferred from ${user.organization.name} to ${targetOrg.name}`,
       user: updatedUser,
@@ -1631,6 +1821,7 @@ router.post('/users/:id/transfer', authenticatePlatformAdmin, async (req: Reques
 // Force logout user (invalidate all sessions)
 router.post('/users/:id/force-logout', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { id } = req.params;
 
     // Check if user exists
@@ -1646,6 +1837,17 @@ router.post('/users/:id/force-logout', authenticatePlatformAdmin, async (req: Re
     // Delete all user sessions
     const deletedSessions = await prisma.userSession.deleteMany({
       where: { userId: id },
+    });
+
+    // Log force logout
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'user_force_logout',
+      resourceType: 'user',
+      resourceId: id,
+      resourceName: user.email,
+      details: { sessionsInvalidated: deletedSessions.count },
+      req,
     });
 
     res.json({
@@ -1691,6 +1893,7 @@ router.post('/users/bulk-force-logout', authenticatePlatformAdmin, async (req: R
 // Update user role
 router.patch('/users/:id/role', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { id } = req.params;
     const { role } = req.body;
 
@@ -1715,6 +1918,18 @@ router.patch('/users/:id/role', authenticatePlatformAdmin, async (req: Request, 
       },
     });
 
+    // Log role change
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'user_role_change',
+      resourceType: 'user',
+      resourceId: id,
+      resourceName: user.email,
+      previousValue: { role: user.role },
+      newValue: { role },
+      req,
+    });
+
     res.json({
       message: 'User role updated',
       user: updatedUser,
@@ -1729,11 +1944,12 @@ router.patch('/users/:id/role', authenticatePlatformAdmin, async (req: Request, 
 // Delete user permanently
 router.delete('/users/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { id } = req.params;
 
     const user = await prisma.user.findUnique({
       where: { id },
-      select: { id: true, email: true, fullName: true },
+      select: { id: true, email: true, fullName: true, organizationId: true },
     });
 
     if (!user) {
@@ -1742,6 +1958,22 @@ router.delete('/users/:id', authenticatePlatformAdmin, async (req: Request, res:
 
     // Delete user (cascading will handle related records)
     await prisma.user.delete({ where: { id } });
+
+    // Log user deletion
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'user_delete',
+      resourceType: 'user',
+      resourceId: id,
+      resourceName: user.email,
+      previousValue: {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        organizationId: user.organizationId,
+      },
+      req,
+    });
 
     res.json({
       message: 'User deleted permanently',
@@ -1760,6 +1992,7 @@ router.delete('/users/:id', authenticatePlatformAdmin, async (req: Request, res:
 // Manual status override for subscription
 router.post('/subscriptions/:id/override-status', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { id } = req.params;
     const { status, reason } = req.body;
 
@@ -1770,7 +2003,7 @@ router.post('/subscriptions/:id/override-status', authenticatePlatformAdmin, asy
 
     const subscription = await prisma.subscription.findUnique({
       where: { id },
-      include: { organization: { select: { name: true } } },
+      include: { organization: { select: { id: true, name: true } } },
     });
 
     if (!subscription) {
@@ -1803,6 +2036,19 @@ router.post('/subscriptions/:id/override-status', authenticatePlatformAdmin, asy
       },
     });
 
+    // Log subscription status override
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'subscription_status_override',
+      resourceType: 'subscription',
+      resourceId: id,
+      resourceName: subscription.organization.name,
+      details: { reason: reason || 'Platform admin override' },
+      previousValue: { status: previousStatus },
+      newValue: { status },
+      req,
+    });
+
     res.json({
       message: `Subscription status changed from ${previousStatus} to ${status}`,
       subscription: {
@@ -1823,6 +2069,7 @@ router.post('/subscriptions/:id/override-status', authenticatePlatformAdmin, asy
 // Adjust AI credits for an organization
 router.post('/organizations/:id/adjust-credits', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { id } = req.params;
     const { amount, type, description } = req.body;
 
@@ -1874,6 +2121,23 @@ router.post('/organizations/:id/adjust-credits', authenticatePlatformAdmin, asyn
         },
       }),
     ]);
+
+    // Log credits adjustment
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'credits_adjust',
+      resourceType: 'organization',
+      resourceId: id,
+      resourceName: organization.name,
+      details: {
+        type,
+        amount,
+        description: transaction.description,
+      },
+      previousValue: { aiCreditsBalance: previousBalance },
+      newValue: { aiCreditsBalance: newBalance },
+      req,
+    });
 
     res.json({
       message: `AI credits adjusted successfully`,
@@ -1964,6 +2228,7 @@ router.get('/invoices', authenticatePlatformAdmin, async (req: Request, res: Res
 // Create manual invoice
 router.post('/invoices', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { subscriptionId, amount, description, periodStart, periodEnd, status } = req.body;
 
     if (!subscriptionId || !amount) {
@@ -1972,7 +2237,7 @@ router.post('/invoices', authenticatePlatformAdmin, async (req: Request, res: Re
 
     const subscription = await prisma.subscription.findUnique({
       where: { id: subscriptionId },
-      include: { organization: { select: { name: true } } },
+      include: { organization: { select: { id: true, name: true } } },
     });
 
     if (!subscription) {
@@ -2011,6 +2276,28 @@ router.post('/invoices', authenticatePlatformAdmin, async (req: Request, res: Re
       },
     });
 
+    // Log invoice creation
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'invoice_create',
+      resourceType: 'invoice',
+      resourceId: invoice.id,
+      resourceName: invoice.invoiceNumber,
+      details: {
+        amount,
+        description: description || 'Manual invoice',
+        status: status || 'draft',
+        organizationId: subscription.organization.id,
+        organizationName: subscription.organization.name,
+      },
+      newValue: {
+        id: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        amount: Number(invoice.amount) / 100,
+      },
+      req,
+    });
+
     res.status(201).json({
       message: 'Invoice created successfully',
       invoice: {
@@ -2031,10 +2318,20 @@ router.post('/invoices', authenticatePlatformAdmin, async (req: Request, res: Re
 // Update invoice status (mark as paid, void, etc.)
 router.patch('/invoices/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { id } = req.params;
     const { status, paidAt } = req.body;
 
-    const invoice = await prisma.invoice.findUnique({ where: { id } });
+    const invoice = await prisma.invoice.findUnique({
+      where: { id },
+      include: {
+        subscription: {
+          include: {
+            organization: { select: { id: true, name: true } },
+          },
+        },
+      },
+    });
     if (!invoice) {
       return res.status(404).json({ message: 'Invoice not found' });
     }
@@ -2064,6 +2361,22 @@ router.patch('/invoices/:id', authenticatePlatformAdmin, async (req: Request, re
       },
     });
 
+    // Log invoice update
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'invoice_update',
+      resourceType: 'invoice',
+      resourceId: id,
+      resourceName: invoice.invoiceNumber,
+      details: {
+        organizationId: invoice.subscription.organization.id,
+        organizationName: invoice.subscription.organization.name,
+      },
+      previousValue: { status: invoice.status },
+      newValue: { status: updated.status, paidAt: updated.paidAt },
+      req,
+    });
+
     res.json({
       message: 'Invoice updated successfully',
       invoice: {
@@ -2084,6 +2397,7 @@ router.patch('/invoices/:id', authenticatePlatformAdmin, async (req: Request, re
 // Process refund (adjusts credits and marks as refunded)
 router.post('/subscriptions/:id/refund', authenticatePlatformAdmin, async (req: Request, res: Response) => {
   try {
+    const admin = (req as any).platformAdmin;
     const { id } = req.params;
     const { amount, reason, refundCredits } = req.body;
 
@@ -2153,6 +2467,28 @@ router.post('/subscriptions/:id/refund', authenticatePlatformAdmin, async (req: 
     // This endpoint handles the internal accounting
     result.note = 'Internal refund processed. Stripe refund should be processed separately if needed.';
 
+    // Log refund
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'subscription_refund',
+      resourceType: 'subscription',
+      resourceId: id,
+      resourceName: subscription.organization.name,
+      details: {
+        amount,
+        reason: reason || 'Customer refund',
+        refundCredits,
+        creditsDeducted: result.creditsDeducted || 0,
+      },
+      previousValue: result.previousCreditsBalance !== undefined
+        ? { aiCreditsBalance: result.previousCreditsBalance }
+        : undefined,
+      newValue: result.newCreditsBalance !== undefined
+        ? { aiCreditsBalance: result.newCreditsBalance }
+        : undefined,
+      req,
+    });
+
     res.json({
       message: 'Refund processed successfully',
       refund: result,
@@ -2209,6 +2545,433 @@ router.get('/organizations/:id/credit-transactions', authenticatePlatformAdmin, 
   } catch (error) {
     console.error('Get credit transactions error:', error);
     res.status(500).json({ message: 'Failed to get credit transactions' });
+  }
+});
+
+// ============================================================
+// Admin Audit Trail (Feature 324)
+// ============================================================
+
+// Get audit logs with filtering
+router.get('/audit-logs', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const {
+      action,
+      adminId,
+      resourceType,
+      resourceId,
+      success,
+      startDate,
+      endDate,
+      search,
+      page = '1',
+      limit = '50',
+    } = req.query;
+
+    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
+
+    const where: any = {};
+
+    if (action && action !== 'all') {
+      where.action = action as string;
+    }
+
+    if (adminId && adminId !== 'all') {
+      where.adminId = adminId as string;
+    }
+
+    if (resourceType && resourceType !== 'all') {
+      where.resourceType = resourceType as string;
+    }
+
+    if (resourceId) {
+      where.resourceId = resourceId as string;
+    }
+
+    if (success !== undefined && success !== 'all') {
+      where.success = success === 'true';
+    }
+
+    if (startDate) {
+      where.createdAt = { ...where.createdAt, gte: new Date(startDate as string) };
+    }
+
+    if (endDate) {
+      where.createdAt = { ...where.createdAt, lte: new Date(endDate as string) };
+    }
+
+    if (search) {
+      where.OR = [
+        { resourceName: { contains: search as string, mode: 'insensitive' } },
+        { resourceId: { contains: search as string, mode: 'insensitive' } },
+        { errorMessage: { contains: search as string, mode: 'insensitive' } },
+      ];
+    }
+
+    const [logs, total, admins] = await Promise.all([
+      prisma.platformAdminAuditLog.findMany({
+        where,
+        skip,
+        take: parseInt(limit as string),
+        orderBy: { createdAt: 'desc' },
+        include: {
+          admin: {
+            select: { id: true, email: true, fullName: true },
+          },
+        },
+      }),
+      prisma.platformAdminAuditLog.count({ where }),
+      // Get list of admins for filter dropdown
+      prisma.platformAdmin.findMany({
+        select: { id: true, email: true, fullName: true },
+        where: { isActive: true },
+      }),
+    ]);
+
+    // Get unique actions for filter dropdown
+    const actionCounts = await prisma.platformAdminAuditLog.groupBy({
+      by: ['action'],
+      _count: true,
+      orderBy: { _count: { action: 'desc' } },
+    });
+
+    // Get unique resource types
+    const resourceTypes = await prisma.platformAdminAuditLog.groupBy({
+      by: ['resourceType'],
+      _count: true,
+    });
+
+    res.json({
+      logs: logs.map(log => ({
+        id: log.id,
+        admin: log.admin,
+        action: log.action,
+        resourceType: log.resourceType,
+        resourceId: log.resourceId,
+        resourceName: log.resourceName,
+        details: log.details,
+        previousValue: log.previousValue,
+        newValue: log.newValue,
+        ipAddress: log.ipAddress,
+        userAgent: log.userAgent,
+        success: log.success,
+        errorMessage: log.errorMessage,
+        createdAt: log.createdAt,
+      })),
+      filters: {
+        admins: admins.map(a => ({ id: a.id, label: `${a.fullName} (${a.email})` })),
+        actions: actionCounts.map(a => ({ value: a.action, count: a._count })),
+        resourceTypes: resourceTypes
+          .filter(r => r.resourceType !== null)
+          .map(r => ({ value: r.resourceType, count: r._count })),
+      },
+      pagination: {
+        total,
+        page: parseInt(page as string),
+        limit: parseInt(limit as string),
+        totalPages: Math.ceil(total / parseInt(limit as string)),
+      },
+    });
+  } catch (error) {
+    console.error('Get audit logs error:', error);
+    res.status(500).json({ message: 'Failed to get audit logs' });
+  }
+});
+
+// Get single audit log detail
+router.get('/audit-logs/:id', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const log = await prisma.platformAdminAuditLog.findUnique({
+      where: { id },
+      include: {
+        admin: {
+          select: { id: true, email: true, fullName: true },
+        },
+      },
+    });
+
+    if (!log) {
+      return res.status(404).json({ message: 'Audit log not found' });
+    }
+
+    res.json({ log });
+  } catch (error) {
+    console.error('Get audit log error:', error);
+    res.status(500).json({ message: 'Failed to get audit log' });
+  }
+});
+
+// Export audit logs as CSV
+router.get('/audit-logs/export/csv', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = (req as any).platformAdmin;
+    const { action, adminId, resourceType, startDate, endDate, success } = req.query;
+
+    const where: any = {};
+
+    if (action && action !== 'all') {
+      where.action = action as string;
+    }
+
+    if (adminId && adminId !== 'all') {
+      where.adminId = adminId as string;
+    }
+
+    if (resourceType && resourceType !== 'all') {
+      where.resourceType = resourceType as string;
+    }
+
+    if (success !== undefined && success !== 'all') {
+      where.success = success === 'true';
+    }
+
+    if (startDate) {
+      where.createdAt = { ...where.createdAt, gte: new Date(startDate as string) };
+    }
+
+    if (endDate) {
+      where.createdAt = { ...where.createdAt, lte: new Date(endDate as string) };
+    }
+
+    const logs = await prisma.platformAdminAuditLog.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 10000, // Limit to 10k records for performance
+      include: {
+        admin: {
+          select: { email: true, fullName: true },
+        },
+      },
+    });
+
+    // Log the export action
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'export_data',
+      resourceType: 'audit_logs',
+      details: {
+        format: 'csv',
+        recordCount: logs.length,
+        filters: { action, adminId, resourceType, startDate, endDate, success },
+      },
+      req,
+    });
+
+    // Generate CSV
+    const csvHeaders = [
+      'ID',
+      'Timestamp',
+      'Admin Email',
+      'Admin Name',
+      'Action',
+      'Resource Type',
+      'Resource ID',
+      'Resource Name',
+      'Success',
+      'Error Message',
+      'IP Address',
+      'Details',
+    ];
+
+    const csvRows = logs.map(log => [
+      log.id,
+      log.createdAt.toISOString(),
+      log.admin.email,
+      log.admin.fullName,
+      log.action,
+      log.resourceType || '',
+      log.resourceId || '',
+      log.resourceName || '',
+      log.success ? 'Yes' : 'No',
+      log.errorMessage || '',
+      log.ipAddress || '',
+      JSON.stringify(log.details),
+    ]);
+
+    const csvContent = [
+      csvHeaders.join(','),
+      ...csvRows.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')),
+    ].join('\n');
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="audit-logs-${new Date().toISOString().split('T')[0]}.csv"`);
+    res.send(csvContent);
+  } catch (error) {
+    console.error('Export audit logs CSV error:', error);
+    res.status(500).json({ message: 'Failed to export audit logs' });
+  }
+});
+
+// Export audit logs as JSON
+router.get('/audit-logs/export/json', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = (req as any).platformAdmin;
+    const { action, adminId, resourceType, startDate, endDate, success } = req.query;
+
+    const where: any = {};
+
+    if (action && action !== 'all') {
+      where.action = action as string;
+    }
+
+    if (adminId && adminId !== 'all') {
+      where.adminId = adminId as string;
+    }
+
+    if (resourceType && resourceType !== 'all') {
+      where.resourceType = resourceType as string;
+    }
+
+    if (success !== undefined && success !== 'all') {
+      where.success = success === 'true';
+    }
+
+    if (startDate) {
+      where.createdAt = { ...where.createdAt, gte: new Date(startDate as string) };
+    }
+
+    if (endDate) {
+      where.createdAt = { ...where.createdAt, lte: new Date(endDate as string) };
+    }
+
+    const logs = await prisma.platformAdminAuditLog.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 10000, // Limit to 10k records for performance
+      include: {
+        admin: {
+          select: { id: true, email: true, fullName: true },
+        },
+      },
+    });
+
+    // Log the export action
+    await logAdminAction({
+      adminId: admin.id,
+      action: 'export_data',
+      resourceType: 'audit_logs',
+      details: {
+        format: 'json',
+        recordCount: logs.length,
+        filters: { action, adminId, resourceType, startDate, endDate, success },
+      },
+      req,
+    });
+
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', `attachment; filename="audit-logs-${new Date().toISOString().split('T')[0]}.json"`);
+    res.json({
+      exportedAt: new Date().toISOString(),
+      totalRecords: logs.length,
+      filters: { action, adminId, resourceType, startDate, endDate, success },
+      logs: logs.map(log => ({
+        id: log.id,
+        admin: log.admin,
+        action: log.action,
+        resourceType: log.resourceType,
+        resourceId: log.resourceId,
+        resourceName: log.resourceName,
+        details: log.details,
+        previousValue: log.previousValue,
+        newValue: log.newValue,
+        ipAddress: log.ipAddress,
+        userAgent: log.userAgent,
+        success: log.success,
+        errorMessage: log.errorMessage,
+        createdAt: log.createdAt,
+      })),
+    });
+  } catch (error) {
+    console.error('Export audit logs JSON error:', error);
+    res.status(500).json({ message: 'Failed to export audit logs' });
+  }
+});
+
+// Get audit log statistics
+router.get('/audit-logs/stats', authenticatePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const { days = '7' } = req.query;
+    const daysAgo = new Date();
+    daysAgo.setDate(daysAgo.getDate() - parseInt(days as string));
+
+    const [
+      totalLogs,
+      failedActions,
+      actionsByType,
+      actionsByAdmin,
+      logsPerDay,
+    ] = await Promise.all([
+      // Total logs in period
+      prisma.platformAdminAuditLog.count({
+        where: { createdAt: { gte: daysAgo } },
+      }),
+      // Failed actions
+      prisma.platformAdminAuditLog.count({
+        where: { createdAt: { gte: daysAgo }, success: false },
+      }),
+      // Actions by type
+      prisma.platformAdminAuditLog.groupBy({
+        by: ['action'],
+        where: { createdAt: { gte: daysAgo } },
+        _count: true,
+        orderBy: { _count: { action: 'desc' } },
+        take: 10,
+      }),
+      // Actions by admin
+      prisma.platformAdminAuditLog.groupBy({
+        by: ['adminId'],
+        where: { createdAt: { gte: daysAgo } },
+        _count: true,
+        orderBy: { _count: { adminId: 'desc' } },
+        take: 10,
+      }),
+      // Logs per day
+      prisma.$queryRaw`
+        SELECT DATE(created_at) as date, COUNT(*) as count
+        FROM platform_admin_audit_logs
+        WHERE created_at >= ${daysAgo}
+        GROUP BY DATE(created_at)
+        ORDER BY date
+      ` as Promise<Array<{ date: Date; count: bigint }>>,
+    ]);
+
+    // Get admin names for the top admins
+    const adminIds = actionsByAdmin.map(a => a.adminId);
+    const admins = await prisma.platformAdmin.findMany({
+      where: { id: { in: adminIds } },
+      select: { id: true, email: true, fullName: true },
+    });
+
+    res.json({
+      period: `${days} days`,
+      stats: {
+        totalLogs,
+        failedActions,
+        successRate: totalLogs > 0 ? ((totalLogs - failedActions) / totalLogs * 100).toFixed(1) + '%' : '100%',
+      },
+      actionsByType: actionsByType.map(a => ({
+        action: a.action,
+        count: a._count,
+      })),
+      actionsByAdmin: actionsByAdmin.map(a => {
+        const admin = admins.find(adm => adm.id === a.adminId);
+        return {
+          adminId: a.adminId,
+          adminName: admin?.fullName || 'Unknown',
+          adminEmail: admin?.email || 'Unknown',
+          count: a._count,
+        };
+      }),
+      logsPerDay: logsPerDay.map(d => ({
+        date: d.date,
+        count: Number(d.count),
+      })),
+    });
+  } catch (error) {
+    console.error('Get audit logs stats error:', error);
+    res.status(500).json({ message: 'Failed to get audit logs stats' });
   }
 });
 
