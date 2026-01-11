@@ -91,9 +91,9 @@ export function GdprDashboard() {
   const fetchDashboard = async () => {
     try {
       const response = await api.get('/api/gdpr/dashboard', token || '');
-      setMetrics(response.data.metrics);
-      setRecentDsars(response.data.recentDsars || []);
-      setExpiringDpas(response.data.expiringDpas || []);
+      setMetrics(response.metrics);
+      setRecentDsars(response.recentDsars || []);
+      setExpiringDpas(response.expiringDpas || []);
     } catch (error) {
       console.error('Error fetching GDPR dashboard:', error);
     } finally {
@@ -405,7 +405,7 @@ function DataInventorySection() {
   const fetchInventories = async () => {
     try {
       const response = await api.get('/api/gdpr/data-inventory', token || '');
-      setInventories(response.data);
+      setInventories(response);
     } catch (error) {
       console.error('Error fetching inventories:', error);
     } finally {
@@ -513,7 +513,7 @@ function DsarSection() {
   const fetchDsars = async () => {
     try {
       const response = await api.get('/api/gdpr/dsars', token || '');
-      setDsars(response.data);
+      setDsars(response);
     } catch (error) {
       console.error('Error fetching DSARs:', error);
     } finally {
@@ -620,7 +620,7 @@ function ProcessorsSection() {
   const fetchProcessors = async () => {
     try {
       const response = await api.get('/api/gdpr/processors', token || '');
-      setProcessors(response.data);
+      setProcessors(response);
     } catch (error) {
       console.error('Error fetching processors:', error);
     } finally {
