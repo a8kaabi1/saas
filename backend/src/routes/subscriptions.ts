@@ -68,6 +68,7 @@ router.get('/current', authenticate, async (req: any, res) => {
           maxEvidenceFiles: subscription.package.maxEvidenceFiles,
           includesRemediation: subscription.package.includesRemediation,
           includesDedicatedAnalyst: subscription.package.includesDedicatedAnalyst,
+          sortOrder: subscription.package.sortOrder,
         },
         scheduledPackage: subscription.scheduledPackage ? {
           id: subscription.scheduledPackage.id,

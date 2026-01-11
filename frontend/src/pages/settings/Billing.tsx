@@ -13,6 +13,7 @@ interface Package {
   maxEvidenceFiles: number;
   includesRemediation: boolean;
   includesDedicatedAnalyst: boolean;
+  sortOrder: number;
 }
 
 interface ScheduledPackage {
@@ -381,7 +382,7 @@ export function Billing() {
 
   const isDowngrade = (pkg: Package) => {
     if (!subscription?.package) return false;
-    return pkg.priceMonthly < subscription.package.priceMonthly;
+    return pkg.sortOrder < subscription.package.sortOrder;
   };
 
   const isScheduledPackage = (pkg: Package) => {
