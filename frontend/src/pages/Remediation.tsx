@@ -105,7 +105,7 @@ export function Remediation() {
 
       if (response.ok) {
         const data = await response.json();
-        setPlans(data);
+        setPlans(data.plans || []);
       } else {
         setError('Failed to load remediation plans');
       }
