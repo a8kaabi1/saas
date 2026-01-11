@@ -10188,3 +10188,93 @@ Percentage: 100.0%
 - All features passing - application is complete
 - Continue regression testing in future sessions to ensure stability
 - Monitor for any reported issues
+
+
+---
+
+## Session 76 - Regression Testing Verification
+
+### Date: 2026-01-11
+
+### Completed Tasks
+
+#### 1. Environment Verification
+- Confirmed all Docker containers running (PostgreSQL, Redis, MinIO)
+- Backend server running on port 3001
+- Frontend server running on port 5173
+
+#### 2. Regression Testing
+
+Tested the following features from feature_get_for_regression:
+
+- **Feature #321 (Platform Admin - Organization CRUD)** - VERIFIED ✓
+  - Navigated to Platform Admin Organizations page
+  - Create Organization modal working with all fields (Name, Industry, Country, Admin details)
+  - Edit Organization modal working with pre-filled data
+  - Archive button present for soft delete
+  - View Details button available
+  - Search and status filters functional
+  - Pagination working (Page 1 of 5)
+
+- **Feature #125 (Numeric field rejects letters)** - VERIFIED ✓
+  - Tested AI Credits Balance spinbutton in Edit Organization modal
+  - Alphabetic input ('abc') correctly REJECTED by numeric input type
+  - Numeric input ('123') correctly ACCEPTED
+  - Browser's native type="number" validation working properly
+
+- **Feature #224 (Accept invitation flow)** - VERIFIED ✓
+  - Logged in as org_admin (regression74@testaudit.com)
+  - Sent invitation to invited_session76@testaudit.com as Contributor
+  - Retrieved invitation token from database
+  - Navigated to accept-invitation page with valid token
+  - Invitation details correctly displayed:
+    - Organization: "Regression Test Org 74 UPDATED"
+    - Inviter: "Regression Test User 74"
+    - Role: "Contributor"
+  - Completed password creation
+  - Successfully logged in as new user
+  - First-time user onboarding tour displayed
+  - Role correctly shown as "contributor" in header
+
+#### 3. Console Error Check
+- No JavaScript errors in browser console during normal operation
+- Only expected 401 errors from platform admin API pre-auth (normal behavior)
+- Standard React Router future flag warnings (non-critical)
+
+### Feature Statistics
+```
+Total Features: 343
+Passing: 343
+In Progress: 0
+Percentage: 100.0%
+```
+
+### Test Users Created This Session
+- invited_session76@testaudit.com (contributor) - Password: InvitePass123!
+  - Organization: Regression Test Org 74 UPDATED
+
+### Session End State
+- Servers: Backend (port 3001) and Frontend (port 5173) running
+- Database: PostgreSQL operational
+- Git: No code changes needed - all features working correctly
+- All 343 features passing (100%)
+- Application: Fully functional, production ready
+
+### Screenshots Captured
+1. regression_test_session76_invited_user.png - Invited user dashboard with onboarding tour
+
+### Observations
+- Platform Admin Organization CRUD fully functional
+- Numeric input validation working correctly via HTML5 type="number"
+- Invitation flow works end-to-end: send → accept → auto-create account → login
+- First-time user onboarding tour properly triggered for new users
+- UI is polished and professional
+- Trial banner displays correctly
+- Navigation between pages smooth and functional
+- No regressions detected
+
+### Next Steps
+- All features passing - application is complete
+- Continue regression testing in future sessions to ensure stability
+- Monitor for any reported issues
+
