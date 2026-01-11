@@ -46,6 +46,8 @@ export function Vendors() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [filterDpa, setFilterDpa] = useState<string>('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const canModify = canModifyVendors(user?.role);
 
@@ -123,6 +125,34 @@ export function Vendors() {
       fetchVendors();
     } catch (err: any) {
       setError(err.message);
+    }
+  };
+
+  const handleDeleteVendor = async (vendorId: string) => {
+    setDeleting(true);
+    setError(null);
+
+    try {
+      const response = await fetch(`http://localhost:3001/api/vendors/${vendorId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to delete vendor');
+      }
+
+      setSuccess('Vendor deleted successfully!');
+      setConfirmDeleteId(null);
+      setVendors(vendors.filter(v => v.id !== vendorId));
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -304,12 +334,42 @@ export function Vendors() {
                       })()}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <Link
-                        to={`/vendors/${vendor.id}`}
-                        className="text-primary hover:text-primary-hover font-medium"
-                      >
-                        View
-                      </Link>
+                      <div className="flex items-center gap-2">
+                        <Link
+                          to={`/vendors/${vendor.id}`}
+                          className="text-primary hover:text-primary-hover font-medium"
+                        >
+                          View
+                        </Link>
+                        {canModify && (
+                          <>
+                            {confirmDeleteId === vendor.id ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  onClick={() => handleDeleteVendor(vendor.id)}
+                                  disabled={deleting}
+                                  className="px-2 py-1 text-xs bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50"
+                                >
+                                  {deleting ? '...' : 'Confirm'}
+                                </button>
+                                <button
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="px-2 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                onClick={() => setConfirmDeleteId(vendor.id)}
+                                className="text-red-600 hover:text-red-800 font-medium"
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
