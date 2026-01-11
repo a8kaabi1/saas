@@ -2,7 +2,6 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Breadcrumb } from '../components/Breadcrumb';
-import { API_URL } from '../utils/api';
 
 type TabType = 'details' | 'evidence' | 'assessments';
 const VALID_TABS: TabType[] = ['details', 'evidence', 'assessments'];

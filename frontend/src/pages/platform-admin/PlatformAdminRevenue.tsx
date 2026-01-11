@@ -262,7 +262,7 @@ export default function PlatformAdminRevenue() {
       <div className="bg-gray-800 rounded-lg border border-gray-700 p-6">
         <h2 className="text-lg font-semibold text-white mb-4">MRR Trend (Last 12 Months)</h2>
         <div className="h-64 flex items-end gap-2">
-          {data.mrr.history.map((h, index) => (
+          {data.mrr.history.map((h) => (
             <div key={h.month} className="flex-1 flex flex-col items-center">
               <div className="w-full relative group">
                 <div

@@ -66,14 +66,6 @@ import { PlatformAdminMaintenance } from './pages/platform-admin/PlatformAdminMa
 import { PlatformAdminConfiguration } from './pages/platform-admin/PlatformAdminConfiguration';
 import { PlatformAdminAdmins } from './pages/platform-admin/PlatformAdminAdmins';
 import { PlatformAdminCollaboration } from './pages/platform-admin/PlatformAdminCollaboration';
-import { Soc2Dashboard } from './pages/Soc2Dashboard';
-import { Soc2ControlDetail } from './pages/Soc2ControlDetail';
-import { GdprDashboard } from './pages/GdprDashboard';
-import { VulnerabilityDashboard } from './pages/VulnerabilityDashboard';
-import { PciDssDashboard } from './pages/PciDssDashboard';
-import { PentestDashboard } from './pages/PentestDashboard';
-import { Iso27001Dashboard } from './pages/Iso27001Dashboard';
-
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
 
@@ -369,53 +361,6 @@ function App() {
           <Route path="/remediation/:id" element={
             <ProtectedRoute>
               <Remediation />
-            </ProtectedRoute>
-          } />
-
-          {/* SOC 2 Compliance Routes */}
-          <Route path="/soc2" element={
-            <ProtectedRoute>
-              <Soc2Dashboard />
-            </ProtectedRoute>
-          } />
-          <Route path="/soc2/controls/:id" element={
-            <ProtectedRoute>
-              <Soc2ControlDetail />
-            </ProtectedRoute>
-          } />
-
-          {/* GDPR Compliance Routes */}
-          <Route path="/gdpr" element={
-            <ProtectedRoute>
-              <GdprDashboard />
-            </ProtectedRoute>
-          } />
-
-          {/* Vulnerability Management Routes */}
-          <Route path="/vulnerabilities" element={
-            <ProtectedRoute>
-              <VulnerabilityDashboard />
-            </ProtectedRoute>
-          } />
-
-          {/* PCI-DSS Compliance Routes */}
-          <Route path="/pcidss" element={
-            <ProtectedRoute>
-              <PciDssDashboard />
-            </ProtectedRoute>
-          } />
-
-          {/* Penetration Test Tracking Routes */}
-          <Route path="/pentest" element={
-            <ProtectedRoute>
-              <PentestDashboard />
-            </ProtectedRoute>
-          } />
-
-          {/* ISO 27001 Continuous Compliance Routes */}
-          <Route path="/iso27001" element={
-            <ProtectedRoute>
-              <Iso27001Dashboard />
             </ProtectedRoute>
           } />
 

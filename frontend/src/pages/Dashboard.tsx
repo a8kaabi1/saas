@@ -338,12 +338,6 @@ export function Dashboard() {
                 <Link to="/risks" className="text-sm font-medium text-gray-600 hover:text-gray-900">Risks</Link>
                 <Link to="/vendors" className="text-sm font-medium text-gray-600 hover:text-gray-900">Vendors</Link>
                 <Link to="/remediation" className="text-sm font-medium text-gray-600 hover:text-gray-900">Remediation</Link>
-                <Link to="/soc2" className="text-sm font-medium text-gray-600 hover:text-gray-900">SOC 2</Link>
-                <Link to="/gdpr" className="text-sm font-medium text-gray-600 hover:text-gray-900">GDPR</Link>
-                <Link to="/pcidss" className="text-sm font-medium text-gray-600 hover:text-gray-900">PCI-DSS</Link>
-                <Link to="/pentest" className="text-sm font-medium text-gray-600 hover:text-gray-900">Pentest</Link>
-                <Link to="/iso27001" className="text-sm font-medium text-gray-600 hover:text-gray-900">ISO 27001</Link>
-                <Link to="/vulnerabilities" className="text-sm font-medium text-gray-600 hover:text-gray-900">Vulnerabilities</Link>
                 <Link to="/reports" className="text-sm font-medium text-gray-600 hover:text-gray-900">Reports</Link>
 
                 {/* Settings Dropdown */}
@@ -484,48 +478,6 @@ export function Dashboard() {
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Remediation
-              </Link>
-              <Link
-                to="/soc2"
-                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                SOC 2
-              </Link>
-              <Link
-                to="/gdpr"
-                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                GDPR
-              </Link>
-              <Link
-                to="/pcidss"
-                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                PCI-DSS
-              </Link>
-              <Link
-                to="/pentest"
-                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Pentest
-              </Link>
-              <Link
-                to="/iso27001"
-                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                ISO 27001
-              </Link>
-              <Link
-                to="/vulnerabilities"
-                className="block py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Vulnerabilities
               </Link>
               <Link
                 to="/reports"

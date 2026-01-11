@@ -512,7 +512,7 @@ export function PlatformAdminAdmins() {
                   <label className="flex items-center gap-2">
                     <input
                       type="checkbox"
-                      defaultChecked={editingAdmin?.status === 'active' ?? true}
+                      defaultChecked={editingAdmin ? editingAdmin.status === 'active' : true}
                       className="rounded"
                     />
                     <span className="text-white">Active</span>

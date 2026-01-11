@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { PasswordConfirmModal } from '../../components/PasswordConfirmModal';
-import { API_URL } from '../../utils/api';
 
 export function Profile() {
   const { user, logout, token, refreshUser } = useAuth();

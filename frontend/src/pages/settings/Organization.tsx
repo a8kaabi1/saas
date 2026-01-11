@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { PasswordConfirmModal } from '../../components/PasswordConfirmModal';
-import { API_URL } from '../../utils/api';
 
 export function Organization() {
   const { user, logout, token, refreshUser } = useAuth();
