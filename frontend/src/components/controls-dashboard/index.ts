@@ -1,0 +1,10 @@
+export { ControlsStatsWidget } from './ControlsStatsWidget';
+export { FrameworkComparisonChart } from './FrameworkComparisonChart';
+export { ExtractionStatusWidget } from './ExtractionStatusWidget';
+export { CategoryDistributionWidget } from './CategoryDistributionWidget';
+export { FrameworkTrendsChart } from './FrameworkTrendsChart';
+export { DocumentProcessingWidget } from './DocumentProcessingWidget';
+export { CategoryCorrelationWidget } from './CategoryCorrelationWidget';
+export { FrameworksTableWidget } from './FrameworksTableWidget';
+export { ReviewQueueWidget } from './ReviewQueueWidget';
+export { RecentActivityWidget } from './RecentActivityWidget';

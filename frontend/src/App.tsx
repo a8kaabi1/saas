@@ -1,71 +1,91 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
-import { Login } from './pages/Login';
-import { Register } from './pages/Register';
-import { ForgotPassword } from './pages/ForgotPassword';
-import { ResetPassword } from './pages/ResetPassword';
-import { Dashboard } from './pages/Dashboard';
-import { Audits } from './pages/Audits';
-import { AiSystems } from './pages/AiSystems';
-import { Risks } from './pages/Risks';
-import { Vendors } from './pages/Vendors';
-import { Certificates } from './pages/Certificates';
-import { AccessDenied } from './pages/AccessDenied';
-import { Billing } from './pages/settings/Billing';
-import { Users } from './pages/settings/Users';
-import { Integrations } from './pages/settings/Integrations';
-import { Profile } from './pages/settings/Profile';
-import { Organization } from './pages/settings/Organization';
-import { AuditLogs } from './pages/settings/AuditLogs';
-import { RoleManagement } from './pages/settings/RoleManagement';
-import { AuditNew } from './pages/AuditNew';
-import { AuditDetail } from './pages/AuditDetail';
-import { AuditEdit } from './pages/AuditEdit';
-import { AuditQuestionnaire } from './pages/AuditQuestionnaire';
-import { AuditEvidence } from './pages/AuditEvidence';
-import { RiskDetail } from './pages/RiskDetail';
-import { RiskEdit } from './pages/RiskEdit';
-import { VendorDetail } from './pages/VendorDetail';
-import { AiSystemDetail } from './pages/AiSystemDetail';
-import { AiSystemEdit } from './pages/AiSystemEdit';
-import { Landing } from './pages/Landing';
-import { Pricing } from './pages/Pricing';
-import { VerifyCertificate } from './pages/VerifyCertificate';
-import { Policies } from './pages/Policies';
-import { PolicyNew } from './pages/PolicyNew';
-import { PolicyDetail } from './pages/PolicyDetail';
-import { PolicyEdit } from './pages/PolicyEdit';
-import { Reports } from './pages/Reports';
-import { Remediation } from './pages/Remediation';
+import { PlatformAdminProtectedRoute } from './components/PlatformAdminProtectedRoute';
+import { PageLoader, PlatformAdminPageLoader } from './components/PageLoader';
 import { SessionTimeoutWarning } from './components/SessionTimeoutWarning';
 import { OnboardingTour } from './components/OnboardingTour';
 import { ImpersonationBanner } from './components/ImpersonationBanner';
-import { NotificationSettings } from './pages/settings/NotificationSettings';
-import { AcceptInvitation } from './pages/AcceptInvitation';
-import { AiUsage } from './pages/settings/AiUsage';
 import { PlatformAdminProvider } from './context/PlatformAdminContext';
-import { PlatformAdminLogin } from './pages/platform-admin/PlatformAdminLogin';
-import { PlatformAdminDashboard } from './pages/platform-admin/PlatformAdminDashboard';
-import { PlatformAdminOrganizations } from './pages/platform-admin/PlatformAdminOrganizations';
-import { PlatformAdminUsers } from './pages/platform-admin/PlatformAdminUsers';
-import { PlatformAdminSubscriptions } from './pages/platform-admin/PlatformAdminSubscriptions';
-import { PlatformAdminAnalytics } from './pages/platform-admin/PlatformAdminAnalytics';
-import { PlatformAdminHealth } from './pages/platform-admin/PlatformAdminHealth';
-import { PlatformAdminOrganizationDetail } from './pages/platform-admin/PlatformAdminOrganizationDetail';
-import { PlatformAdminUserDetail } from './pages/platform-admin/PlatformAdminUserDetail';
-import { PlatformAdminAuditLogs } from './pages/platform-admin/PlatformAdminAuditLogs';
-import PlatformAdminSecurity from './pages/platform-admin/PlatformAdminSecurity';
-import PlatformAdminRevenue from './pages/platform-admin/PlatformAdminRevenue';
-import { PlatformAdminUsageAnalytics } from './pages/platform-admin/PlatformAdminUsageAnalytics';
-import { PlatformAdminReports } from './pages/platform-admin/PlatformAdminReports';
-import { PlatformAdminAnnouncements } from './pages/platform-admin/PlatformAdminAnnouncements';
-import { PlatformAdminEmail } from './pages/platform-admin/PlatformAdminEmail';
-import { PlatformAdminSupport } from './pages/platform-admin/PlatformAdminSupport';
-import { PlatformAdminMaintenance } from './pages/platform-admin/PlatformAdminMaintenance';
-import { PlatformAdminConfiguration } from './pages/platform-admin/PlatformAdminConfiguration';
-import { PlatformAdminAdmins } from './pages/platform-admin/PlatformAdminAdmins';
-import { PlatformAdminCollaboration } from './pages/platform-admin/PlatformAdminCollaboration';
+
+// Lazy load all pages for code splitting
+// Public pages
+const Landing = lazy(() => import('./pages/Landing').then(m => ({ default: m.Landing })));
+const Login = lazy(() => import('./pages/Login').then(m => ({ default: m.Login })));
+const Register = lazy(() => import('./pages/Register').then(m => ({ default: m.Register })));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword').then(m => ({ default: m.ForgotPassword })));
+const ResetPassword = lazy(() => import('./pages/ResetPassword').then(m => ({ default: m.ResetPassword })));
+const Pricing = lazy(() => import('./pages/Pricing').then(m => ({ default: m.Pricing })));
+const VerifyCertificate = lazy(() => import('./pages/VerifyCertificate').then(m => ({ default: m.VerifyCertificate })));
+const AcceptInvitation = lazy(() => import('./pages/AcceptInvitation').then(m => ({ default: m.AcceptInvitation })));
+const AccessDenied = lazy(() => import('./pages/AccessDenied').then(m => ({ default: m.AccessDenied })));
+
+// Core pages
+const Dashboard = lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })));
+const Audits = lazy(() => import('./pages/Audits').then(m => ({ default: m.Audits })));
+const AuditNew = lazy(() => import('./pages/AuditNew').then(m => ({ default: m.AuditNew })));
+const AuditDetail = lazy(() => import('./pages/AuditDetail').then(m => ({ default: m.AuditDetail })));
+const AuditEdit = lazy(() => import('./pages/AuditEdit').then(m => ({ default: m.AuditEdit })));
+const AuditQuestionnaire = lazy(() => import('./pages/AuditQuestionnaire').then(m => ({ default: m.AuditQuestionnaire })));
+const AuditEvidence = lazy(() => import('./pages/AuditEvidence').then(m => ({ default: m.AuditEvidence })));
+const AiSystems = lazy(() => import('./pages/AiSystems').then(m => ({ default: m.AiSystems })));
+const AiSystemDetail = lazy(() => import('./pages/AiSystemDetail').then(m => ({ default: m.AiSystemDetail })));
+const AiSystemEdit = lazy(() => import('./pages/AiSystemEdit').then(m => ({ default: m.AiSystemEdit })));
+const Policies = lazy(() => import('./pages/Policies').then(m => ({ default: m.Policies })));
+const PolicyNew = lazy(() => import('./pages/PolicyNew').then(m => ({ default: m.PolicyNew })));
+const PolicyDetail = lazy(() => import('./pages/PolicyDetail').then(m => ({ default: m.PolicyDetail })));
+const PolicyEdit = lazy(() => import('./pages/PolicyEdit').then(m => ({ default: m.PolicyEdit })));
+const Risks = lazy(() => import('./pages/Risks').then(m => ({ default: m.Risks })));
+const RiskDetail = lazy(() => import('./pages/RiskDetail').then(m => ({ default: m.RiskDetail })));
+const RiskEdit = lazy(() => import('./pages/RiskEdit').then(m => ({ default: m.RiskEdit })));
+const Vendors = lazy(() => import('./pages/Vendors').then(m => ({ default: m.Vendors })));
+const VendorDetail = lazy(() => import('./pages/VendorDetail').then(m => ({ default: m.VendorDetail })));
+const Certificates = lazy(() => import('./pages/Certificates').then(m => ({ default: m.Certificates })));
+const Reports = lazy(() => import('./pages/Reports').then(m => ({ default: m.Reports })));
+const Remediation = lazy(() => import('./pages/Remediation').then(m => ({ default: m.Remediation })));
+const ControlExtraction = lazy(() => import('./pages/ControlExtraction').then(m => ({ default: m.ControlExtraction })));
+const ControlExtractionDetail = lazy(() => import('./pages/ControlExtractionDetail').then(m => ({ default: m.ControlExtractionDetail })));
+const ControlsDashboard = lazy(() => import('./pages/ControlsDashboard').then(m => ({ default: m.ControlsDashboard })));
+
+// Settings pages
+const Billing = lazy(() => import('./pages/settings/Billing').then(m => ({ default: m.Billing })));
+const Users = lazy(() => import('./pages/settings/Users').then(m => ({ default: m.Users })));
+const Integrations = lazy(() => import('./pages/settings/Integrations').then(m => ({ default: m.Integrations })));
+const Profile = lazy(() => import('./pages/settings/Profile').then(m => ({ default: m.Profile })));
+const Organization = lazy(() => import('./pages/settings/Organization').then(m => ({ default: m.Organization })));
+const AuditLogs = lazy(() => import('./pages/settings/AuditLogs').then(m => ({ default: m.AuditLogs })));
+const RoleManagement = lazy(() => import('./pages/settings/RoleManagement').then(m => ({ default: m.RoleManagement })));
+const NotificationSettings = lazy(() => import('./pages/settings/NotificationSettings').then(m => ({ default: m.NotificationSettings })));
+const AiUsage = lazy(() => import('./pages/settings/AiUsage').then(m => ({ default: m.AiUsage })));
+
+// Platform Admin pages (separate chunk)
+const PlatformAdminLogin = lazy(() => import('./pages/platform-admin/PlatformAdminLogin').then(m => ({ default: m.PlatformAdminLogin })));
+const PlatformAdminDashboard = lazy(() => import('./pages/platform-admin/PlatformAdminDashboard').then(m => ({ default: m.PlatformAdminDashboard })));
+const PlatformAdminOrganizations = lazy(() => import('./pages/platform-admin/PlatformAdminOrganizations').then(m => ({ default: m.PlatformAdminOrganizations })));
+const PlatformAdminOrganizationDetail = lazy(() => import('./pages/platform-admin/PlatformAdminOrganizationDetail').then(m => ({ default: m.PlatformAdminOrganizationDetail })));
+const PlatformAdminUsers = lazy(() => import('./pages/platform-admin/PlatformAdminUsers').then(m => ({ default: m.PlatformAdminUsers })));
+const PlatformAdminUserDetail = lazy(() => import('./pages/platform-admin/PlatformAdminUserDetail').then(m => ({ default: m.PlatformAdminUserDetail })));
+const PlatformAdminSubscriptions = lazy(() => import('./pages/platform-admin/PlatformAdminSubscriptions').then(m => ({ default: m.PlatformAdminSubscriptions })));
+const PlatformAdminAnalytics = lazy(() => import('./pages/platform-admin/PlatformAdminAnalytics').then(m => ({ default: m.PlatformAdminAnalytics })));
+const PlatformAdminHealth = lazy(() => import('./pages/platform-admin/PlatformAdminHealth').then(m => ({ default: m.PlatformAdminHealth })));
+const PlatformAdminAuditLogs = lazy(() => import('./pages/platform-admin/PlatformAdminAuditLogs').then(m => ({ default: m.PlatformAdminAuditLogs })));
+const PlatformAdminSecurity = lazy(() => import('./pages/platform-admin/PlatformAdminSecurity'));
+const PlatformAdminRevenue = lazy(() => import('./pages/platform-admin/PlatformAdminRevenue'));
+const PlatformAdminUsageAnalytics = lazy(() => import('./pages/platform-admin/PlatformAdminUsageAnalytics').then(m => ({ default: m.PlatformAdminUsageAnalytics })));
+const PlatformAdminReports = lazy(() => import('./pages/platform-admin/PlatformAdminReports').then(m => ({ default: m.PlatformAdminReports })));
+const PlatformAdminAnnouncements = lazy(() => import('./pages/platform-admin/PlatformAdminAnnouncements').then(m => ({ default: m.PlatformAdminAnnouncements })));
+const PlatformAdminEmail = lazy(() => import('./pages/platform-admin/PlatformAdminEmail').then(m => ({ default: m.PlatformAdminEmail })));
+const PlatformAdminSupport = lazy(() => import('./pages/platform-admin/PlatformAdminSupport').then(m => ({ default: m.PlatformAdminSupport })));
+const PlatformAdminMaintenance = lazy(() => import('./pages/platform-admin/PlatformAdminMaintenance').then(m => ({ default: m.PlatformAdminMaintenance })));
+const PlatformAdminConfiguration = lazy(() => import('./pages/platform-admin/PlatformAdminConfiguration').then(m => ({ default: m.PlatformAdminConfiguration })));
+const PlatformAdminAdmins = lazy(() => import('./pages/platform-admin/PlatformAdminAdmins').then(m => ({ default: m.PlatformAdminAdmins })));
+const PlatformAdminCollaboration = lazy(() => import('./pages/platform-admin/PlatformAdminCollaboration').then(m => ({ default: m.PlatformAdminCollaboration })));
+const PlatformAdminControlExtraction = lazy(() => import('./pages/platform-admin/PlatformAdminControlExtraction').then(m => ({ default: m.PlatformAdminControlExtraction })));
+const PlatformAdminControlExtractionDetail = lazy(() => import('./pages/platform-admin/PlatformAdminControlExtractionDetail').then(m => ({ default: m.PlatformAdminControlExtractionDetail })));
+const PlatformAdminKnowledgeBase = lazy(() => import('./pages/platform-admin/PlatformAdminKnowledgeBase').then(m => ({ default: m.PlatformAdminKnowledgeBase })));
+const PlatformAdminControlsDashboard = lazy(() => import('./pages/platform-admin/PlatformAdminControlsDashboard').then(m => ({ default: m.PlatformAdminControlsDashboard })));
+
 // Admin-only roles
 const ADMIN_ROLES = ['org_admin'];
 
@@ -81,342 +101,594 @@ function App() {
         <ImpersonationBanner />
         <Routes>
           {/* Public routes */}
-          <Route path="/" element={<Landing />} />
-          <Route path="/pricing" element={<Pricing />} />
-          <Route path="/verify-certificate" element={<VerifyCertificate />} />
-          <Route path="/verify-certificate/:certNumber" element={<VerifyCertificate />} />
+          <Route path="/" element={
+            <Suspense fallback={<PageLoader />}>
+              <Landing />
+            </Suspense>
+          } />
+          <Route path="/pricing" element={
+            <Suspense fallback={<PageLoader />}>
+              <Pricing />
+            </Suspense>
+          } />
+          <Route path="/verify-certificate" element={
+            <Suspense fallback={<PageLoader />}>
+              <VerifyCertificate />
+            </Suspense>
+          } />
+          <Route path="/verify-certificate/:certNumber" element={
+            <Suspense fallback={<PageLoader />}>
+              <VerifyCertificate />
+            </Suspense>
+          } />
 
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
-          <Route path="/reset-password/:token" element={<ResetPassword />} />
-          <Route path="/accept-invitation/:token" element={<AcceptInvitation />} />
-          <Route path="/access-denied" element={<AccessDenied />} />
+          <Route path="/login" element={
+            <Suspense fallback={<PageLoader />}>
+              <Login />
+            </Suspense>
+          } />
+          <Route path="/register" element={
+            <Suspense fallback={<PageLoader />}>
+              <Register />
+            </Suspense>
+          } />
+          <Route path="/forgot-password" element={
+            <Suspense fallback={<PageLoader />}>
+              <ForgotPassword />
+            </Suspense>
+          } />
+          <Route path="/reset-password/:token" element={
+            <Suspense fallback={<PageLoader />}>
+              <ResetPassword />
+            </Suspense>
+          } />
+          <Route path="/accept-invitation/:token" element={
+            <Suspense fallback={<PageLoader />}>
+              <AcceptInvitation />
+            </Suspense>
+          } />
+          <Route path="/access-denied" element={
+            <Suspense fallback={<PageLoader />}>
+              <AccessDenied />
+            </Suspense>
+          } />
 
           {/* Platform Admin Routes */}
           <Route path="/platform-admin/login" element={
             <PlatformAdminProvider>
-              <PlatformAdminLogin />
+              <Suspense fallback={<PlatformAdminPageLoader />}>
+                <PlatformAdminLogin />
+              </Suspense>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin" element={
             <PlatformAdminProvider>
-              <PlatformAdminDashboard />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminDashboard />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/organizations" element={
             <PlatformAdminProvider>
-              <PlatformAdminOrganizations />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminOrganizations />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/organizations/:id" element={
             <PlatformAdminProvider>
-              <PlatformAdminOrganizationDetail />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminOrganizationDetail />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/users" element={
             <PlatformAdminProvider>
-              <PlatformAdminUsers />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminUsers />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/users/:id" element={
             <PlatformAdminProvider>
-              <PlatformAdminUserDetail />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminUserDetail />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/subscriptions" element={
             <PlatformAdminProvider>
-              <PlatformAdminSubscriptions />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminSubscriptions />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/analytics" element={
             <PlatformAdminProvider>
-              <PlatformAdminAnalytics />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminAnalytics />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/health" element={
             <PlatformAdminProvider>
-              <PlatformAdminHealth />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminHealth />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/audit-logs" element={
             <PlatformAdminProvider>
-              <PlatformAdminAuditLogs />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminAuditLogs />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/security" element={
             <PlatformAdminProvider>
-              <PlatformAdminSecurity />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminSecurity />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/revenue" element={
             <PlatformAdminProvider>
-              <PlatformAdminRevenue />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminRevenue />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/usage" element={
             <PlatformAdminProvider>
-              <PlatformAdminUsageAnalytics />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminUsageAnalytics />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/reports" element={
             <PlatformAdminProvider>
-              <PlatformAdminReports />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminReports />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/announcements" element={
             <PlatformAdminProvider>
-              <PlatformAdminAnnouncements />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminAnnouncements />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/email" element={
             <PlatformAdminProvider>
-              <PlatformAdminEmail />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminEmail />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/support" element={
             <PlatformAdminProvider>
-              <PlatformAdminSupport />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminSupport />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/maintenance" element={
             <PlatformAdminProvider>
-              <PlatformAdminMaintenance />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminMaintenance />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/configuration" element={
             <PlatformAdminProvider>
-              <PlatformAdminConfiguration />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminConfiguration />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/admins" element={
             <PlatformAdminProvider>
-              <PlatformAdminAdmins />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminAdmins />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
           <Route path="/platform-admin/collaboration" element={
             <PlatformAdminProvider>
-              <PlatformAdminCollaboration />
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminCollaboration />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/control-extraction" element={
+            <PlatformAdminProvider>
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminControlExtraction />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/control-extraction/:id" element={
+            <PlatformAdminProvider>
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminControlExtractionDetail />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/knowledge-base" element={
+            <PlatformAdminProvider>
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminKnowledgeBase />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
+            </PlatformAdminProvider>
+          } />
+          <Route path="/platform-admin/controls-dashboard" element={
+            <PlatformAdminProvider>
+              <PlatformAdminProtectedRoute>
+                <Suspense fallback={<PlatformAdminPageLoader />}>
+                  <PlatformAdminControlsDashboard />
+                </Suspense>
+              </PlatformAdminProtectedRoute>
             </PlatformAdminProvider>
           } />
 
           {/* Protected routes */}
           <Route path="/dashboard" element={
             <ProtectedRoute>
-              <Dashboard />
+              <Suspense fallback={<PageLoader />}>
+                <Dashboard />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/audits" element={
             <ProtectedRoute>
-              <Audits />
+              <Suspense fallback={<PageLoader />}>
+                <Audits />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* Audit creation requires audit_manager or org_admin role */}
           <Route path="/audits/new" element={
             <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
-              <AuditNew />
+              <Suspense fallback={<PageLoader />}>
+                <AuditNew />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* Audit detail view */}
           <Route path="/audits/:id" element={
             <ProtectedRoute>
-              <AuditDetail />
+              <Suspense fallback={<PageLoader />}>
+                <AuditDetail />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* Audit edit requires audit_manager or org_admin role */}
           <Route path="/audits/:id/edit" element={
             <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
-              <AuditEdit />
+              <Suspense fallback={<PageLoader />}>
+                <AuditEdit />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* Audit questionnaire */}
           <Route path="/audits/:id/questionnaire" element={
             <ProtectedRoute>
-              <AuditQuestionnaire />
+              <Suspense fallback={<PageLoader />}>
+                <AuditQuestionnaire />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* Audit evidence upload */}
           <Route path="/audits/:id/evidence" element={
             <ProtectedRoute>
-              <AuditEvidence />
+              <Suspense fallback={<PageLoader />}>
+                <AuditEvidence />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/ai-systems" element={
             <ProtectedRoute>
-              <AiSystems />
+              <Suspense fallback={<PageLoader />}>
+                <AiSystems />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* AI Systems create - uses same component with auto-open modal */}
           <Route path="/ai-systems/new" element={
             <ProtectedRoute>
-              <AiSystems />
+              <Suspense fallback={<PageLoader />}>
+                <AiSystems />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* AI System detail view */}
           <Route path="/ai-systems/:id" element={
             <ProtectedRoute>
-              <AiSystemDetail />
+              <Suspense fallback={<PageLoader />}>
+                <AiSystemDetail />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* AI System edit view */}
           <Route path="/ai-systems/:id/edit" element={
             <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
-              <AiSystemEdit />
+              <Suspense fallback={<PageLoader />}>
+                <AiSystemEdit />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/policies" element={
             <ProtectedRoute>
-              <Policies />
+              <Suspense fallback={<PageLoader />}>
+                <Policies />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/policies/new" element={
             <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
-              <PolicyNew />
+              <Suspense fallback={<PageLoader />}>
+                <PolicyNew />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/policies/:id" element={
             <ProtectedRoute>
-              <PolicyDetail />
+              <Suspense fallback={<PageLoader />}>
+                <PolicyDetail />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* Policy edit view */}
           <Route path="/policies/:id/edit" element={
             <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
-              <PolicyEdit />
+              <Suspense fallback={<PageLoader />}>
+                <PolicyEdit />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/risks" element={
             <ProtectedRoute>
-              <Risks />
+              <Suspense fallback={<PageLoader />}>
+                <Risks />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* Risk create - uses same component with auto-open modal */}
           <Route path="/risks/new" element={
             <ProtectedRoute>
-              <Risks />
+              <Suspense fallback={<PageLoader />}>
+                <Risks />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* Risk detail view */}
           <Route path="/risks/:id" element={
             <ProtectedRoute>
-              <RiskDetail />
+              <Suspense fallback={<PageLoader />}>
+                <RiskDetail />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* Risk edit view */}
           <Route path="/risks/:id/edit" element={
             <ProtectedRoute>
-              <RiskEdit />
+              <Suspense fallback={<PageLoader />}>
+                <RiskEdit />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/vendors" element={
             <ProtectedRoute>
-              <Vendors />
+              <Suspense fallback={<PageLoader />}>
+                <Vendors />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* Vendor detail view */}
           <Route path="/vendors/:id" element={
             <ProtectedRoute>
-              <VendorDetail />
+              <Suspense fallback={<PageLoader />}>
+                <VendorDetail />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/certificates" element={
             <ProtectedRoute>
-              <Certificates />
+              <Suspense fallback={<PageLoader />}>
+                <Certificates />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/reports" element={
             <ProtectedRoute>
-              <Reports />
+              <Suspense fallback={<PageLoader />}>
+                <Reports />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/remediation" element={
             <ProtectedRoute>
-              <Remediation />
+              <Suspense fallback={<PageLoader />}>
+                <Remediation />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/remediation/:id" element={
             <ProtectedRoute>
-              <Remediation />
+              <Suspense fallback={<PageLoader />}>
+                <Remediation />
+              </Suspense>
+            </ProtectedRoute>
+          } />
+
+          {/* Control Extraction routes */}
+          <Route path="/control-extraction" element={
+            <ProtectedRoute>
+              <Suspense fallback={<PageLoader />}>
+                <ControlExtraction />
+              </Suspense>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/control-extraction/:id" element={
+            <ProtectedRoute>
+              <Suspense fallback={<PageLoader />}>
+                <ControlExtractionDetail />
+              </Suspense>
+            </ProtectedRoute>
+          } />
+
+          {/* Controls Dashboard */}
+          <Route path="/controls-dashboard" element={
+            <ProtectedRoute>
+              <Suspense fallback={<PageLoader />}>
+                <ControlsDashboard />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* Admin-only routes */}
           <Route path="/settings/billing" element={
             <ProtectedRoute requiredRoles={ADMIN_ROLES}>
-              <Billing />
+              <Suspense fallback={<PageLoader />}>
+                <Billing />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/settings/users" element={
             <ProtectedRoute requiredRoles={ADMIN_ROLES}>
-              <Users />
+              <Suspense fallback={<PageLoader />}>
+                <Users />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/settings/integrations" element={
             <ProtectedRoute requiredRoles={ADMIN_ROLES}>
-              <Integrations />
+              <Suspense fallback={<PageLoader />}>
+                <Integrations />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/settings/audit-logs" element={
             <ProtectedRoute requiredRoles={AUDIT_MANAGER_ROLES}>
-              <AuditLogs />
+              <Suspense fallback={<PageLoader />}>
+                <AuditLogs />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/settings/roles" element={
             <ProtectedRoute requiredRoles={ADMIN_ROLES}>
-              <RoleManagement />
+              <Suspense fallback={<PageLoader />}>
+                <RoleManagement />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           {/* General settings routes (accessible by all authenticated users) */}
           <Route path="/settings/profile" element={
             <ProtectedRoute>
-              <Profile />
+              <Suspense fallback={<PageLoader />}>
+                <Profile />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/settings/organization" element={
             <ProtectedRoute>
-              <Organization />
+              <Suspense fallback={<PageLoader />}>
+                <Organization />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/settings/notifications" element={
             <ProtectedRoute>
-              <NotificationSettings />
+              <Suspense fallback={<PageLoader />}>
+                <NotificationSettings />
+              </Suspense>
             </ProtectedRoute>
           } />
 
           <Route path="/settings/ai-usage" element={
             <ProtectedRoute>
-              <AiUsage />
+              <Suspense fallback={<PageLoader />}>
+                <AiUsage />
+              </Suspense>
             </ProtectedRoute>
           } />
 

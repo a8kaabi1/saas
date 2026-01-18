@@ -35,6 +35,13 @@ import evidenceClassificationRoutes from './routes/evidenceClassification';
 import enhancedAuditLogsRoutes from './routes/enhancedAuditLogs';
 import rbacRoutes from './routes/rbac';
 import ssoRoutes from './routes/sso';
+import aiOrchestratorRoutes from './routes/aiOrchestrator';
+import controlExtractionRoutes from './routes/controlExtraction';
+import knowledgeBaseRoutes from './routes/knowledgeBase';
+import controlsDashboardRoutes from './routes/controlsDashboard';
+
+// Import BullMQ workers to start them
+import { frameworkGenerationWorker, shutdownFrameworkGenerationJob } from './jobs';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -90,6 +97,10 @@ app.use('/api/evidence-classification', evidenceClassificationRoutes);
 app.use('/api/enhanced-audit-logs', enhancedAuditLogsRoutes);
 app.use('/api/rbac', rbacRoutes);
 app.use('/api/sso', ssoRoutes);
+app.use('/api/ai/audit', aiOrchestratorRoutes);
+app.use('/api/control-extraction', controlExtractionRoutes);
+app.use('/api/knowledge-base', knowledgeBaseRoutes);
+app.use('/api/controls-dashboard', controlsDashboardRoutes);
 
 // Public routes (no authentication required)
 app.use('/api/public', publicRoutes);
@@ -120,7 +131,23 @@ app.listen(PORT, () => {
   Environment: ${process.env.NODE_ENV || 'development'}
   Time: ${new Date().toISOString()}
 ============================================
+  BullMQ Workers:
+  - Framework Generation Worker: Active
+============================================
   `);
+});
+
+// Graceful shutdown
+process.on('SIGTERM', async () => {
+  console.log('[Server] SIGTERM received, shutting down gracefully...');
+  await shutdownFrameworkGenerationJob();
+  process.exit(0);
+});
+
+process.on('SIGINT', async () => {
+  console.log('[Server] SIGINT received, shutting down gracefully...');
+  await shutdownFrameworkGenerationJob();
+  process.exit(0);
 });
 
 export default app;
